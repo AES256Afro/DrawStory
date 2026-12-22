@@ -1,0 +1,151 @@
+import DrawStoryCore
+import SwiftUI
+
+/// Draw a panel, record its voice, go to the next panel, play it all, export.
+struct QuickView: View {
+    var editor: EditorModel
+    @State private var preview: PreviewItem?
+    @State private var makingPreview = false
+    @State private var confirmDelete = false
+    @State private var confirmCopy = false
+
+    var body: some View {
+        WorkLayout {
+            drawingColumn
+        } side: {
+            sidePanel
+        }
+        .fullScreenCover(item: $preview) { item in
+            PreviewPlayer(url: item.url)
+        }
+        .confirmationDialog("Delete this panel, its drawings and its voice?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete panel", role: .destructive) { editor.deleteCurrentPanel() }
+            Button("Keep it", role: .cancel) {}
+        }
+        .confirmationDialog("Replace this drawing with a copy of the previous panel?", isPresented: $confirmCopy, titleVisibility: .visible) {
+            Button("Replace drawing", role: .destructive) { editor.copyPreviousPanel() }
+            Button("Keep it", role: .cancel) {}
+        }
+    }
+
+    private var drawingColumn: some View {
+        VStack(spacing: 10) {
+            DrawingToolbar(editor: editor)
+            CanvasArea(editor: editor)
+            strip
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var strip: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(editor.project.panels.enumerated()), id: \.element.id) { index, panel in
+                        Button { editor.select(index) } label: {
+                            VStack(alignment: .leading, spacing: 0) {
+                                ZStack {
+                                    Color.white
+                                    if let first = panel.frames.first, let thumbnail = editor.thumbnails[first.id] {
+                                        Image(uiImage: thumbnail).resizable().scaledToFit()
+                                    }
+                                }
+                                .frame(width: 120, height: 67.5)
+                                Text(label(index: index, panel: panel))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.ink)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 4)
+                            }
+                            .background(Color.white)
+                            .overlay(Rectangle().strokeBorder(index == editor.selected ? Theme.accent : Theme.line, lineWidth: 2))
+                        }
+                        .buttonStyle(.plain)
+                        .id(panel.id)
+                        .accessibilityLabel("Panel \(index + 1)")
+                    }
+                }
+            }
+            .onChange(of: editor.selected) { _, new in
+                if editor.project.panels.indices.contains(new) {
+                    withAnimation { proxy.scrollTo(editor.project.panels[new].id, anchor: .center) }
+                }
+            }
+        }
+        .frame(height: 96)
+    }
+
+    private func label(index: Int, panel: Panel) -> String {
+        var text = "\(index + 1) · \(TimeText.short(editor.project.duration(of: panel)))"
+        if panel.voiceDuration != nil {
+            text += " voice"
+        }
+        if panel.frames.count > 1 {
+            text += " · \(panel.frames.count) frames"
+        }
+        return text
+    }
+
+    private var sidePanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Panel \(editor.selected + 1)")
+            VoiceControls(editor: editor)
+
+            SectionLabel("Panel")
+            HStack(spacing: 6) {
+                Button("Copy previous") {
+                    if editor.currentIsEmpty { editor.copyPreviousPanel() } else { confirmCopy = true }
+                }
+                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .disabled(!editor.canCopyPrevious)
+                Button("Delete panel") { confirmDelete = true }
+                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+            }
+            Button("Stamps and history") { editor.openLibrary(from: .quick) }
+            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+            if editor.currentPanel.frames.count > 1 {
+                Text("This panel is an animation of \(editor.currentPanel.frames.count) frames. Quick shows frame \(editor.selectedFrame + 1); the Draw tab has them all.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+
+            Button("Next panel") { editor.nextPanel() }
+                .buttonStyle(FlatButtonStyle(kind: .dark, height: 64, fontSize: 17, fill: true))
+            HStack(spacing: 8) {
+                Button(makingPreview ? "Preparing" : "Play all") { playAll() }
+                    .buttonStyle(FlatButtonStyle(height: 48, fill: true))
+                    .disabled(makingPreview)
+                Button("Export") {
+                    editor.pause()
+                    editor.tab = .export
+                }
+                .buttonStyle(FlatButtonStyle(kind: .accent, height: 48, fill: true))
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.white)
+    }
+
+    private func playAll() {
+        makingPreview = true
+        Task {
+            do {
+                preview = PreviewItem(url: try await editor.previewVideo())
+            } catch {
+                editor.message = error.localizedDescription
+            }
+            makingPreview = false
+        }
+    }
+}
+
+struct PreviewItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}

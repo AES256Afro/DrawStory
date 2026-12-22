@@ -1,0 +1,40 @@
+# XcodeGen spec. DrawStory.xcodeproj is generated from this file: run `xcodegen generate` after changing it.
+name: DrawStory
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+packages:
+  DrawStoryCore:
+    path: Core
+targets:
+  DrawStory:
+    type: application
+    platform: iOS
+    sources:
+      - DrawStory
+    dependencies:
+      - package: DrawStoryCore
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.drawstory.app
+        PRODUCT_NAME: DrawStory
+        MARKETING_VERSION: 0.4.0
+        CURRENT_PROJECT_VERSION: 4
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "2"
+        # The same iPad app in a window on the Mac. Used to try the app without an iPad or the simulator.
+        SUPPORTS_MACCATALYST: YES
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: DrawStory
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: DrawStory records your voice for a panel when you press Record voice.
+        INFOPLIST_KEY_NSCameraUsageDescription: DrawStory takes a photo to use as a frame when you press Take photo.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: DrawStory turns a recorded voice into the panel's text, on this iPad, when you ask it to.
+        # These two make the app's Projects and Exports folders show up in the Files app.
+        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight

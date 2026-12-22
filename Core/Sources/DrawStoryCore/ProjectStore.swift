@@ -1,0 +1,223 @@
+import Foundation
+
+/// File layout under `root` (the app's Documents folder, visible in Files):
+///
+///     Projects/<project id>/project.json
+///     Projects/<project id>/panels/<frame id>.drawing   PencilKit data, for editing
+///     Projects/<project id>/panels/<frame id>.png       the drawing as a picture
+///     Projects/<project id>/panels/<frame id>.photo.jpg a photo under the drawing, when the frame has one
+///     Projects/<project id>/panels/<panel id>.m4a       the panel's voice take
+///     Projects/<project id>/sounds/<sound id>.m4a       a sound effect or the music
+///     Projects/<project id>/cutouts/<cut-out id>.png    a cut-out's picture
+///     Projects/<project id>/history/<frame id>/*.drawing earlier versions of a frame's drawing
+///
+/// A panel's first frame has the panel's own id.
+///     Exports/<title> <date>.mp4
+public struct ProjectStore: Sendable {
+    public let root: URL
+
+    public init(root: URL) {
+        self.root = root
+    }
+
+    public var projectsDirectory: URL { root.appendingPathComponent("Projects", isDirectory: true) }
+    public var exportsDirectory: URL { root.appendingPathComponent("Exports", isDirectory: true) }
+
+    public func directory(for project: UUID) -> URL {
+        projectsDirectory.appendingPathComponent(project.uuidString, isDirectory: true)
+    }
+
+    public func projectFile(_ project: UUID) -> URL {
+        directory(for: project).appendingPathComponent("project.json")
+    }
+
+    public func panelsDirectory(_ project: UUID) -> URL {
+        directory(for: project).appendingPathComponent("panels", isDirectory: true)
+    }
+
+    public func drawingURL(project: UUID, panel: UUID) -> URL {
+        panelsDirectory(project).appendingPathComponent("\(panel.uuidString).drawing")
+    }
+
+    public func imageURL(project: UUID, panel: UUID) -> URL {
+        panelsDirectory(project).appendingPathComponent("\(panel.uuidString).png")
+    }
+
+    public func photoURL(project: UUID, frame: UUID) -> URL {
+        panelsDirectory(project).appendingPathComponent("\(frame.uuidString).photo.jpg")
+    }
+
+    public func soundURL(project: UUID, sound: UUID) -> URL {
+        directory(for: project).appendingPathComponent("sounds", isDirectory: true).appendingPathComponent("\(sound.uuidString).m4a")
+    }
+
+    public func cutoutURL(project: UUID, cutout: UUID) -> URL {
+        directory(for: project).appendingPathComponent("cutouts", isDirectory: true).appendingPathComponent("\(cutout.uuidString).png")
+    }
+
+    public func historyDirectory(project: UUID, frame: UUID) -> URL {
+        directory(for: project).appendingPathComponent("history", isDirectory: true).appendingPathComponent(frame.uuidString, isDirectory: true)
+    }
+
+    public func voiceURL(project: UUID, panel: UUID) -> URL {
+        panelsDirectory(project).appendingPathComponent("\(panel.uuidString).m4a")
+    }
+
+    // MARK: Projects
+
+    public func create(title: String) throws -> StoryProject {
+        let project = StoryProject(title: title)
+        try save(project)
+        return project
+    }
+
+    /// Writes project.json. Returns the project as written: normalized, with `updatedAt` set to now.
+    @discardableResult
+    public func save(_ project: StoryProject) throws -> StoryProject {
+        var copy = project
+        // What is written must equal what loads back, so a panel added without a scene gets one here.
+        copy.normalize()
+        copy.updatedAt = Date()
+        try FileManager.default.createDirectory(at: panelsDirectory(copy.id), withIntermediateDirectories: true)
+        let data = try ProjectStore.encoder.encode(copy)
+        try data.write(to: projectFile(copy.id), options: .atomic)
+        return copy
+    }
+
+    public func load(_ id: UUID) throws -> StoryProject {
+        let data = try Data(contentsOf: projectFile(id))
+        return try ProjectStore.decoder.decode(StoryProject.self, from: data)
+    }
+
+    /// Every readable project, most recently changed first. Folders without a valid project.json are skipped.
+    public func list() -> [StoryProject] {
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: projectsDirectory.path) else { return [] }
+        return names
+            .compactMap { UUID(uuidString: $0) }
+            .compactMap { try? load($0) }
+            .sorted { ($0.updatedAt, $0.id.uuidString) > ($1.updatedAt, $1.id.uuidString) }
+    }
+
+    public func delete(_ id: UUID) throws {
+        let dir = directory(for: id)
+        if FileManager.default.fileExists(atPath: dir.path) {
+            try FileManager.default.removeItem(at: dir)
+        }
+    }
+
+    /// Removes a frame's drawing, picture and photo.
+    public func deleteFrameFiles(project: UUID, frame: UUID) {
+        let fm = FileManager.default
+        for url in [drawingURL(project: project, panel: frame), imageURL(project: project, panel: frame), photoURL(project: project, frame: frame), historyDirectory(project: project, frame: frame)] {
+            try? fm.removeItem(at: url)
+        }
+    }
+
+    /// Removes everything a panel keeps on disk: every frame's files and the voice take.
+    public func deletePanelFiles(project: UUID, panel: Panel) {
+        for frame in panel.frames {
+            deleteFrameFiles(project: project, frame: frame.id)
+        }
+        try? FileManager.default.removeItem(at: voiceURL(project: project, panel: panel.id))
+        for sound in panel.sounds {
+            try? FileManager.default.removeItem(at: soundURL(project: project, sound: sound.id))
+        }
+        for cutout in panel.cutouts {
+            try? FileManager.default.removeItem(at: cutoutURL(project: project, cutout: cutout.id))
+        }
+    }
+
+    // MARK: History
+
+    public struct Snapshot: Identifiable, Equatable, Sendable {
+        public var date: Date
+        public var url: URL
+        public var id: URL { url }
+    }
+
+    private static let snapshotName: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
+        return formatter
+    }()
+
+    /// Earlier versions of a frame's drawing, newest first.
+    public func snapshots(project: UUID, frame: UUID) -> [Snapshot] {
+        let directory = historyDirectory(project: project, frame: frame)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return names
+            .filter { $0.hasSuffix(".drawing") }
+            .compactMap { name -> Snapshot? in
+                guard let date = ProjectStore.snapshotName.date(from: String(name.dropLast(".drawing".count))) else { return nil }
+                return Snapshot(date: date, url: directory.appendingPathComponent(name))
+            }
+            .sorted { $0.date > $1.date }
+    }
+
+    /// Keeps a copy of a drawing as it was. Only the newest `keep` copies stay. A copy equal to the newest one is not stored twice.
+    public func addSnapshot(project: UUID, frame: UUID, drawing: Data, date: Date = Date(), keep: Int = 10) throws {
+        let existing = snapshots(project: project, frame: frame)
+        if let newest = existing.first, (try? Data(contentsOf: newest.url)) == drawing { return }
+        let directory = historyDirectory(project: project, frame: frame)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try drawing.write(to: directory.appendingPathComponent(ProjectStore.snapshotName.string(from: date) + ".drawing"), options: .atomic)
+        for old in snapshots(project: project, frame: frame).dropFirst(max(1, keep)) {
+            try? FileManager.default.removeItem(at: old.url)
+        }
+    }
+
+    // MARK: Exports
+
+    /// A file name in Exports that does not exist yet: "Title 2026-12-22 14.40.mp4", then "... 14.40 2.mp4".
+    public func exportURL(title: String, date: Date = Date(), fileExtension: String = "mp4") -> URL {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH.mm"
+        let base = "\(ProjectStore.safeFileName(title)) \(formatter.string(from: date))"
+        let fm = FileManager.default
+        var candidate = exportsDirectory.appendingPathComponent("\(base).\(fileExtension)")
+        var counter = 2
+        while fm.fileExists(atPath: candidate.path) {
+            candidate = exportsDirectory.appendingPathComponent("\(base) \(counter).\(fileExtension)")
+            counter += 1
+        }
+        return candidate
+    }
+
+    public static func safeFileName(_ title: String) -> String {
+        let banned = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
+        let cleaned = title.unicodeScalars.map { banned.contains($0) ? " " : String($0) }.joined()
+        let collapsed = cleaned.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+        return collapsed.isEmpty ? "Untitled" : String(collapsed.prefix(80))
+    }
+
+    // MARK: Coding
+
+    // Dates carry milliseconds: with whole seconds, two projects saved in the same second sort in no fixed order.
+    private static let preciseDate = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+
+    static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(date.formatted(preciseDate))
+        }
+        return encoder
+    }()
+
+    static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let text = try container.decode(String.self)
+            if let date = try? Date(text, strategy: preciseDate) { return date }
+            if let date = try? Date(text, strategy: .iso8601) { return date }
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Not an ISO 8601 date: \(text)")
+        }
+        return decoder
+    }()
+}

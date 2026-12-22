@@ -1,0 +1,166 @@
+import DrawStoryCore
+import SwiftUI
+import UIKit
+
+/// One open project: the top bar with the tabs, and the screen of the chosen tab under it.
+struct ProjectView: View {
+    @Environment(AppModel.self) private var app
+    var editor: EditorModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            Divider()
+            Group {
+                switch editor.tab {
+                case .quick: QuickView(editor: editor)
+                case .storyboard: StoryboardView(editor: editor)
+                case .draw: DrawView(editor: editor)
+                case .mix: MixView(editor: editor)
+                case .staging: StagingView(editor: editor)
+                case .library: LibraryView(editor: editor)
+                case .export: ExportView(editor: editor)
+                case .script: ScriptView(editor: editor)
+                case .cards: CardsView(editor: editor)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Theme.ground.ignoresSafeArea())
+        .alert("DrawStory", isPresented: Binding(get: { editor.message != nil }, set: { if !$0 { editor.message = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(editor.message ?? "")
+        }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 12) {
+            Button("Projects") { app.closeEditor() }
+                .buttonStyle(FlatButtonStyle(height: 36))
+            TextField("Title", text: Binding(get: { editor.project.title }, set: { editor.setTitle($0) }))
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .textFieldStyle(.plain)
+                .frame(minWidth: 60, maxWidth: 260)
+                .accessibilityLabel("Project title")
+            Spacer(minLength: 8)
+            HStack(spacing: 0) {
+                ForEach(AppTab.bar, id: \.self) { tab in
+                    Button { choose(tab) } label: {
+                        Text(tab.rawValue)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(editor.barTab == tab ? Theme.ink : Theme.mute)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, 12)
+                            .frame(height: 52)
+                            .overlay(alignment: .bottom) {
+                                Rectangle().fill(editor.barTab == tab ? Theme.accent : Color.clear).frame(height: 3)
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(editor.barTab == tab ? .isSelected : [])
+                }
+            }
+            Spacer(minLength: 8)
+            // Shown whole or not at all: with five tabs an upright iPad has no room for it.
+            ViewThatFits(in: .horizontal) {
+                Text(summary)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize()
+                Color.clear.frame(width: 0, height: 0)
+            }
+            .layoutPriority(-1)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 52)
+        .background(Color.white)
+    }
+
+    private func choose(_ tab: AppTab) {
+        guard tab != editor.tab else { return }
+        // Leaving a screen ends its recording or playback and saves the drawing.
+        editor.pause()
+        editor.tab = tab
+    }
+
+    private var summary: String {
+        let count = editor.project.panels.count
+        return "\(count) \(count == 1 ? "panel" : "panels"), \(TimeText.short(editor.project.totalDuration))"
+    }
+}
+
+/// What to do when the microphone was refused: where to turn it on.
+struct MicrophoneHelp: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Microphone access is off for DrawStory.")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.accent)
+            if let settings = URL(string: UIApplication.openSettingsURLString) {
+                Link("Open Settings, then turn on Microphone", destination: settings)
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+            // Settings does not always open on the app's own page.
+            Text("If Settings opens somewhere else: Apps, DrawStory, Microphone.")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.mute)
+        }
+    }
+}
+
+/// A square tick box in the app's flat style.
+struct CheckBox: View {
+    let isOn: Bool
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(isOn ? Theme.ink : Color.white)
+                    .frame(width: 22, height: 22)
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isOn ? Theme.ink : Theme.lineStrong, lineWidth: 1.5))
+                    .overlay {
+                        if isOn {
+                            Path { path in
+                                path.move(to: CGPoint(x: 5, y: 11.5))
+                                path.addLine(to: CGPoint(x: 9.5, y: 16))
+                                path.addLine(to: CGPoint(x: 17, y: 6.5))
+                            }
+                            .stroke(Color.white, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                        }
+                    }
+                Text(label)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(isOn ? "on" : "off")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+extension View {
+    /// A bordered text box in the app's flat style.
+    func fieldBox() -> some View {
+        self
+            .font(.system(size: 14))
+            .foregroundStyle(Theme.ink)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 40)
+            .background(Color.white)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.lineStrong, lineWidth: 1))
+    }
+}
