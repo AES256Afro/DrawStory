@@ -148,3 +148,7 @@ In Xcode pick the destination "My Mac (Mac Catalyst)" and press Run. This is the
 A panel's first frame has the panel's own id.
 
 The first press of Record voice asks for the microphone, Take photo asks for the camera, and "From the voice" asks for speech recognition. If that was declined, the app shows a link to its page in Settings where Microphone can be turned on.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
