@@ -24,7 +24,7 @@ struct LibraryView: View {
                             .foregroundStyle(Theme.ink)
                         Spacer(minLength: 8)
                         Button("Back to \(editor.libraryReturn.rawValue)") { editor.tab = editor.libraryReturn }
-                            .buttonStyle(FlatButtonStyle(kind: .dark, height: 40, fontSize: 13))
+                            .buttonStyle(FlatButtonStyle(kind: .dark, height: 44, fontSize: 15))
                     }
                     // Also while something is typed: removing an item must not hide the field and leave the list filtered.
                     if library.index.stamps.count + library.index.sounds.count > 4 || !search.isEmpty {
@@ -39,25 +39,25 @@ struct LibraryView: View {
                             .fieldBox()
                             .accessibilityLabel("Name for a new stamp")
                         Button { saveStamp() } label: { Text("Save as a stamp").fixedSize() }
-                            .buttonStyle(FlatButtonStyle(kind: .accent, height: 40, fontSize: 13))
+                            .buttonStyle(FlatButtonStyle(kind: .accent, height: 44, fontSize: 15))
                             .disabled(editor.currentIsEmpty)
                     }
                     Text(editor.currentIsEmpty ? "The open frame (panel \(editor.project.label(forPanelAt: editor.selected)), frame \(editor.selectedFrame + 1)) has no drawing to save." : "Saves the drawing on panel \(editor.project.label(forPanelAt: editor.selected)), frame \(editor.selectedFrame + 1), cut to its edges.")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                     if editor.layers.count > 1 {
                         Button { saveStamp(openLayerOnly: true) } label: { Text("Save only layer \(editor.activeLayer + 1) as a stamp").fixedSize() }
-                            .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
                             .disabled(editor.openLayerIsEmpty)
                     }
                     Text(editor.layers.count > 1 ? "The frame has \(editor.layers.count) layers. The first button saves all that show as one stamp; this one saves the layer that is open in Draw alone, such as a character or one pose of it, to use in any scene." : "A frame with layers can also save one layer alone: a character, or one pose of it.")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                     if library.index.stamps.isEmpty {
                         Text("No stamps yet. Draw a character or a prop on its own frame, then save it here. A stamp can be placed on any frame of any project, or laid over a panel as a cut-out in Staging.")
-                            .font(.brand(13))
+                            .font(.brand(15))
                             .foregroundStyle(Theme.mute)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -68,8 +68,8 @@ struct LibraryView: View {
                     }
                     SectionLabel("Sounds").padding(.top, 6)
                     if library.index.sounds.isEmpty {
-                        Text("No sounds yet. In Mix, \"Keep in library\" on a sound puts it here for other projects.")
-                            .font(.brand(13))
+                        Text("No sounds yet. In Play and mix, \"Keep in library\" on a sound puts it here for other projects.")
+                            .font(.brand(15))
                             .foregroundStyle(Theme.mute)
                     }
                     ForEach(library.index.sounds.filter { matches($0.name) }) { sound in
@@ -77,7 +77,7 @@ struct LibraryView: View {
                     }
                     if !search.trimmingCharacters(in: .whitespaces).isEmpty, !library.index.stamps.contains(where: { matches($0.name) }), !library.index.sounds.contains(where: { matches($0.name) }) {
                         Text(verbatim: "Nothing in the library has \"\(search.trimmingCharacters(in: .whitespaces))\" in its name.")
-                            .font(.brand(13))
+                            .font(.brand(15))
                             .foregroundStyle(Theme.mute)
                     }
                 }
@@ -100,7 +100,7 @@ struct LibraryView: View {
             }
             Button("Keep it", role: .cancel) { stampToRemove = nil }
         }
-        .confirmationDialog(editor.trash.count == 1 ? "Empty the trash? The deleted panel or frame in it cannot be put back afterwards." : "Empty the trash? The \(editor.trash.count) deleted panels and frames in it cannot be put back afterwards.", isPresented: $confirmEmptyTrash, titleVisibility: .visible) {
+        .confirmationDialog(editor.trash.count == 1 ? "Empty the trash? The one deleted thing in it cannot be put back afterwards." : "Empty the trash? The \(editor.trash.count) deleted panels, frames and voices in it cannot be put back afterwards.", isPresented: $confirmEmptyTrash, titleVisibility: .visible) {
             Button("Empty the trash", role: .destructive) { editor.emptyTrash() }
             Button("Keep them", role: .cancel) {}
         }
@@ -132,28 +132,28 @@ struct LibraryView: View {
             Divider()
             VStack(alignment: .leading, spacing: 6) {
                 Text(stamp.name)
-                    .font(.brand(13, .semibold))
+                    .font(.brand(15, .semibold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 if library.hasStrokes(stamp.id) {
-                    Button("Place on this frame") {
+                    Button("Place on frame") {
                         if let data = library.stampDrawing(stamp.id) {
                             editor.placeStamp(drawingData: data)
                             editor.toolKind = .select
                             editor.tab = .draw
                         }
                     }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                     .accessibilityLabel("Place \(stamp.name) on this frame")
                 } else {
                     Text("A picture. Add it to a panel under Text and bubbles.")
-                        .font(.brand(11))
+                        .font(.brand(13))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(minHeight: 36, alignment: .leading)
+                        .frame(minHeight: 44, alignment: .leading)
                 }
                 Button("Remove") { stampToRemove = stamp }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                     .accessibilityLabel("Remove \(stamp.name)")
             }
             .padding(8)
@@ -166,22 +166,22 @@ struct LibraryView: View {
     private func soundRow(_ sound: LibrarySound) -> some View {
         HStack(spacing: 8) {
             Text("\(sound.name), \(TimeText.short(sound.duration))")
-                .font(.brand(13, .semibold))
+                .font(.brand(15, .semibold))
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(editor.playback.isPlaying ? "Stop" : "Play") { editor.playSound(file: library.store.soundURL(sound.id)) }
-                .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12))
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14))
                 .accessibilityLabel("Play \(sound.name)")
             Button("Add to panel \(editor.project.label(forPanelAt: editor.selected))") {
                 editor.useLibrarySound(sound, file: library.store.soundURL(sound.id), asMusic: false)
             }
-            .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12))
+            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14))
             Button("Use as music") {
                 editor.useLibrarySound(sound, file: library.store.soundURL(sound.id), asMusic: true)
             }
-            .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12))
+            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14))
             Button("Remove") { library.removeSound(sound.id) }
-                .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12))
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14))
                 .accessibilityLabel("Remove \(sound.name)")
         }
         .padding(8)
@@ -197,57 +197,57 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel("Earlier versions of this frame")
                 Text("Panel \(editor.project.label(forPanelAt: editor.selected)), frame \(editor.selectedFrame + 1). A version is kept each time you leave the frame after changing it, up to 10.")
-                    .font(.brand(12))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
                 if snapshots.isEmpty {
                     Text("None yet.")
-                        .font(.brand(13))
+                        .font(.brand(15))
                         .foregroundStyle(Theme.mute)
                 }
                 ForEach(snapshots) { snapshot in
                     HStack(spacing: 8) {
                         Text(snapshot.date.formatted(date: .abbreviated, time: .standard))
-                            .font(.brand(13))
+                            .font(.brand(15))
                             .foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Restore") {
                             editor.restore(snapshot)
                             editor.tab = .draw
                         }
-                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14))
                     }
                     .padding(8)
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line, lineWidth: 1))
                 }
                 SectionLabel("Trash").padding(.top, 10)
-                Text("Deleted panels and frames of this project. The newest 20 are kept, for 30 days.")
-                    .font(.brand(12))
+                Text("Deleted panels, frames and voices of this project. The newest 20 are kept, for 30 days.")
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
                 if editor.trash.isEmpty {
                     Text("Empty.")
-                        .font(.brand(13))
+                        .font(.brand(15))
                         .foregroundStyle(Theme.mute)
                 }
                 ForEach(editor.trash) { entry in
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.label)
-                                .font(.brand(13, .semibold))
+                                .font(.brand(15, .semibold))
                                 .foregroundStyle(Theme.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                             Text("Deleted \(entry.date.formatted(date: .abbreviated, time: .shortened))")
-                                .font(.brand(12))
+                                .font(.brand(14))
                                 .foregroundStyle(Theme.mute)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Put back") {
-                            let frame = entry.kind == .frame
+                            let kind = entry.kind
                             editor.putBack(entry)
-                            editor.tab = frame ? .draw : .storyboard
+                            editor.tab = kind == .frame ? .draw : kind == .voice ? .quick : .storyboard
                         }
-                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14))
                         .accessibilityLabel("Put back \(entry.label)")
                     }
                     .padding(8)
@@ -255,7 +255,7 @@ struct LibraryView: View {
                 }
                 if !editor.trash.isEmpty {
                     Button("Empty the trash") { confirmEmptyTrash = true }
-                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                 }
             }
             .padding(16)
@@ -375,14 +375,14 @@ struct StagingView: View {
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 8)
                 Button { play() } label: { Text(makingPreview ? "Preparing" : "Play panel").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
                     .disabled(makingPreview)
-                Button { editor.tab = .storyboard } label: { Text("Back to panels").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(kind: .dark, height: 40, fontSize: 13))
+                Button { editor.tab = editor.stagingReturn } label: { Text(editor.stagingReturn == .storyboard ? "Back to panels" : "Back to \(editor.stagingReturn.rawValue)").fixedSize() }
+                    .buttonStyle(FlatButtonStyle(kind: .dark, height: 44, fontSize: 15))
             }
             stage(chosen: chosen, dragging: dragging)
             Text("Drag a cut-out or a bubble to place it. When a cut-out slides, drag the dashed copy to where it ends up. Drag a bubble's round handle to aim its tail and its square handle to change its size. Cut-outs sit on top of the drawing, text and bubbles on top of the cut-outs.")
-                .font(.brand(12))
+                .font(.brand(14))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -399,19 +399,19 @@ struct StagingView: View {
                 SectionLabel("On this panel")
                 if editor.currentPanel.cutouts.isEmpty && editor.currentPanel.bubbles.isEmpty {
                     Text("Nothing yet.")
-                        .font(.brand(13))
+                        .font(.brand(15))
                         .foregroundStyle(Theme.mute)
                 }
                 ForEach(editor.currentPanel.cutouts) { cutout in
                     Button { self.chosen = cutout.id } label: {
                         HStack {
                             Text(cutout.name)
-                                .font(.brand(13, .semibold))
+                                .font(.brand(15, .semibold))
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(1)
                             Spacer(minLength: 4)
                             Text(cutout.moves ? "slides" : "still")
-                                .font(.brand(12))
+                                .font(.brand(14))
                                 .foregroundStyle(Theme.mute)
                         }
                         .padding(.horizontal, 10)
@@ -426,12 +426,12 @@ struct StagingView: View {
                     Button { self.chosen = bubble.id } label: {
                         HStack {
                             Text(bubble.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No words yet" : bubble.text)
-                                .font(.brand(13, .semibold))
+                                .font(.brand(15, .semibold))
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(1)
                             Spacer(minLength: 4)
                             Text(Self.shortName(bubble.style).lowercased())
-                                .font(.brand(12))
+                                .font(.brand(14))
                                 .foregroundStyle(Theme.mute)
                         }
                         .padding(.horizontal, 10)
@@ -443,23 +443,26 @@ struct StagingView: View {
                     .buttonStyle(.plain)
                 }
                 SectionLabel("Add words").padding(.top, 6)
-                HStack(spacing: 6) {
-                    Button { self.chosen = editor.addBubble(.speech) } label: { Text("Speech bubble").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
-                    Button { self.chosen = editor.addBubble(.plain) } label: { Text("Text").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                // Every kind is here, so nobody has to add a speech bubble first to find the others.
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach([BubbleStyle.speech, .thought, .shout, .whisper, .box, .plain], id: \.self) { style in
+                        Button { self.chosen = editor.addBubble(style) } label: { Text(style == .speech ? "Speech" : style == .thought ? "Thought" : style.label).fixedSize() }
+                            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
+                            .accessibilityLabel("Add: \(style.label)")
+                    }
                 }
                 SectionLabel("Add a picture").padding(.top, 6)
-                HStack(spacing: 6) {
+                // Two across: three across are wider than the column at this type size.
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                     Button { pastePicture() } label: { Text("Paste").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                         .keyboardShortcut("v", modifiers: .command)
                         .accessibilityLabel("Paste a picture from the clipboard")
                     PhotosPicker(selection: $pickedPhoto, matching: .images) { Text("Photos").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                         .accessibilityLabel("Choose a picture from Photos")
                     Button { pickingFile = true } label: { Text("File").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                         .accessibilityLabel("Choose a picture file")
                 }
                 .onChange(of: pickedPhoto) { _, picked in
@@ -484,17 +487,17 @@ struct StagingView: View {
                     }
                 }
                 Text("A copied picture (Command V with a keyboard), one from Photos, or a PNG, JPEG or GIF file. It lies over the panel as a piece you can move and size. A PNG keeps its see-through parts.")
-                    .font(.brand(12))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
                 SectionLabel("Add from the library").padding(.top, 6)
                 if library.index.stamps.isEmpty {
                     Text("The library has no stamps. Save a drawing as a stamp first: Draw, Stamps and history.")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Open the library") { editor.openLibrary(from: .staging) }
-                        .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                 }
                 ForEach(library.index.stamps) { stamp in
                     Button {
@@ -511,7 +514,7 @@ struct StagingView: View {
                             .frame(width: 44, height: 44)
                             .overlay(Rectangle().strokeBorder(Theme.line, lineWidth: 1))
                             Text(stamp.name)
-                                .font(.brand(13, .semibold))
+                                .font(.brand(15, .semibold))
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(1)
                             Spacer(minLength: 0)
@@ -808,7 +811,7 @@ struct StagingView: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                     ForEach(BubbleStyle.allCases, id: \.self) { style in
                         Button { editor.updateBubble(bubble.id) { $0.style = style } } label: { Text(Self.shortName(style)).fixedSize() }
-                            .buttonStyle(FlatButtonStyle(kind: bubble.style == style ? .dark : .plain, fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(kind: bubble.style == style ? .dark : .plain, fontSize: 15, fill: true))
                             .accessibilityLabel(style.label)
                     }
                 }
@@ -822,24 +825,24 @@ struct StagingView: View {
                             item.tilt = -item.tilt
                         }
                     } label: { Text(bubble.flipped ? "Flip back" : "Flip left to right").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                 }
                 SectionLabel(bubble.style == .plain ? "Letters are" : "Colors").padding(.top, 4)
                 if bubble.style == .plain {
                     // Words on their own have no body to fill: the choice is dark letters or light ones.
                     HStack(spacing: 6) {
                         Button("Dark") { editor.updateBubble(bubble.id) { $0.color = .paper } }
-                            .buttonStyle(FlatButtonStyle(kind: bubble.color != .night ? .dark : .plain, fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(kind: bubble.color != .night ? .dark : .plain, fontSize: 15, fill: true))
                             .accessibilityLabel("Dark letters")
                         Button("Light") { editor.updateBubble(bubble.id) { $0.color = .night } }
-                            .buttonStyle(FlatButtonStyle(kind: bubble.color == .night ? .dark : .plain, fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(kind: bubble.color == .night ? .dark : .plain, fontSize: 15, fill: true))
                             .accessibilityLabel("Light letters, for a dark picture")
                     }
                 } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                         ForEach(BubbleColor.allCases, id: \.self) { color in
                             Button { editor.updateBubble(bubble.id) { $0.color = color } } label: { Text(color.label).fixedSize() }
-                                .buttonStyle(FlatButtonStyle(kind: bubble.color == color ? .dark : .plain, fontSize: 13, fill: true))
+                                .buttonStyle(FlatButtonStyle(kind: bubble.color == color ? .dark : .plain, fontSize: 15, fill: true))
                                 .accessibilityLabel(Self.colorHint(color))
                         }
                     }
@@ -847,11 +850,11 @@ struct StagingView: View {
                 SectionLabel("Tilt").padding(.top, 4)
                 HStack(spacing: 6) {
                     Button("Left") { editor.updateBubble(bubble.id) { $0.tilt -= 5 } }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(bubble.tilt <= -45)
                         .accessibilityLabel("Tilt to the left")
                     Button("Right") { editor.updateBubble(bubble.id) { $0.tilt += 5 } }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(bubble.tilt >= 45)
                         .accessibilityLabel("Tilt to the right")
                 }
@@ -859,7 +862,7 @@ struct StagingView: View {
                     Button { editor.updateBubble(bubble.id) { $0.tilt = 0 } } label: {
                         Text(verbatim: "Straight again (\(Int(abs(bubble.tilt).rounded()))° \(bubble.tilt > 0 ? "right" : "left"))").fixedSize()
                     }
-                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     .accessibilityLabel("Make it straight again")
                 }
                 SectionLabel("Typeface").padding(.top, 4)
@@ -870,7 +873,7 @@ struct StagingView: View {
                             .lineLimit(1)
                         Spacer(minLength: 4)
                         Text(pickingFont ? "Close" : "Change")
-                            .font(.brand(12))
+                            .font(.brand(14))
                     }
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 10)
@@ -884,7 +887,7 @@ struct StagingView: View {
                 if pickingFont {
                     ForEach(BubbleFont.Group.allCases, id: \.self) { group in
                         Text(group.label)
-                            .font(.brand(11, .semibold))
+                            .font(.brand(13, .semibold))
                             .foregroundStyle(Theme.mute)
                             .padding(.top, 2)
                         ForEach(BubbleFont.allCases.filter { $0.group == group }, id: \.self) { font in
@@ -913,72 +916,72 @@ struct StagingView: View {
                 // A share of the size each time, so the steps stay useful from tiny notes to a shout across the page.
                 HStack(spacing: 6) {
                     Button("Smaller") { editor.updateBubble(bubble.id) { $0.size /= 1.15 } }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(bubble.size <= 0.02)
                     Button("Larger") { editor.updateBubble(bubble.id) { $0.size *= 1.15 } }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(bubble.size >= 0.4)
                 }
                 SectionLabel("Lines").padding(.top, 4)
                 HStack(spacing: 6) {
                     Button { editor.updateBubble(bubble.id) { $0.width -= 0.04 } } label: { Text("Shorter").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .accessibilityLabel("Shorter lines")
                     Button { editor.updateBubble(bubble.id) { $0.width += 0.04 } } label: { Text("Longer").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .accessibilityLabel("Longer lines")
                 }
                 if bubble.style != .plain {
                     SectionLabel("Bubble around the words").padding(.top, 4)
                     HStack(spacing: 6) {
                         Button { editor.updateBubble(bubble.id) { $0.bodyWidth -= 0.15 } } label: { Text("Narrower").fixedSize() }
-                            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                             .disabled(bubble.bodyWidth <= 1)
                         Button { editor.updateBubble(bubble.id) { $0.bodyWidth += 0.15 } } label: { Text("Wider").fixedSize() }
-                            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                             .disabled(bubble.bodyWidth >= 4)
                     }
                     HStack(spacing: 6) {
                         Button { editor.updateBubble(bubble.id) { $0.bodyHeight -= 0.15 } } label: { Text("Lower").fixedSize() }
-                            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                             .disabled(bubble.bodyHeight <= 1)
                         Button { editor.updateBubble(bubble.id) { $0.bodyHeight += 0.15 } } label: { Text("Taller").fixedSize() }
-                            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                             .disabled(bubble.bodyHeight >= 4)
                     }
                     Text("At its smallest the bubble fits the words.")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                 }
                 SectionLabel("When it shows").padding(.top, 4)
                 Text(verbatim: showing(bubble))
-                    .font(.brand(12))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     Button { editor.updateBubble(bubble.id) { $0.start -= 0.25 } } label: { Text("Earlier").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(bubble.start <= 0)
                     Button { editor.updateBubble(bubble.id) { $0.start += 0.25 } } label: { Text("Later").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                 }
                 HStack(spacing: 6) {
                     Button { editor.updateBubble(bubble.id) { $0.duration = ($0.duration ?? 1.25) - 0.25 } } label: { Text("Shorter").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     Button { editor.updateBubble(bubble.id) { $0.duration = ($0.duration ?? 0.75) + 0.25 } } label: { Text("Longer").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                 }
                 Button { editor.updateBubble(bubble.id) { $0.duration = nil } } label: { Text("Stay to the end of the panel").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(kind: bubble.duration == nil ? .dark : .plain, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(kind: bubble.duration == nil ? .dark : .plain, fontSize: 15, fill: true))
                 Text(Self.hint(bubble.style))
-                    .font(.brand(12))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Remove from this panel") {
                     editor.removeBubble(bubble.id)
                     self.chosen = nil
                 }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                 .padding(.top, 4)
             }
             .padding(14)
@@ -1041,26 +1044,26 @@ struct StagingView: View {
                 if let cutout = selected {
                     SectionLabel(cutout.name)
                     Text("Size \(Int((cutout.scale * 100).rounded()))%")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                     HStack(spacing: 6) {
                         Button("Smaller") { editor.updateCutout(cutout.id) { $0.scale = ($0.scale - 0.1) } }
-                            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         Button("Larger") { editor.updateCutout(cutout.id) { $0.scale = ($0.scale + 0.1) } }
-                            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     }
                     Button(cutout.flipped ? "Flip back" : "Flip") { editor.updateCutout(cutout.id) { $0.flipped.toggle() } }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     HStack(spacing: 6) {
                         Button("Forward") { editor.reorderCutout(cutout.id, by: 1) }
-                            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         Button("Back") { editor.reorderCutout(cutout.id, by: -1) }
-                            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     }
                     SectionLabel("During the panel").padding(.top, 4)
                     HStack(spacing: 6) {
                         Button("Stays") { editor.updateCutout(cutout.id) { $0.endX = nil; $0.endY = nil } }
-                            .buttonStyle(FlatButtonStyle(kind: cutout.moves ? .plain : .dark, fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(kind: cutout.moves ? .plain : .dark, fontSize: 15, fill: true))
                         Button("Slides") {
                             editor.updateCutout(cutout.id) { item in
                                 guard !item.moves else { return }
@@ -1069,10 +1072,10 @@ struct StagingView: View {
                                 item.endY = item.y
                             }
                         }
-                        .buttonStyle(FlatButtonStyle(kind: cutout.moves ? .dark : .plain, fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(kind: cutout.moves ? .dark : .plain, fontSize: 15, fill: true))
                     }
                     Text(cutout.moves ? "It moves in a straight line from its place to the dashed copy, over the length of the panel (\(TimeText.short(editor.project.duration(of: editor.currentPanel))))." : "It stays where it is for the whole panel.")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                     talking(cutout)
@@ -1080,18 +1083,18 @@ struct StagingView: View {
                     Button { editor.clearBackground(ofCutout: cutout.id) } label: {
                         Text(editor.canUndoPicture(ofCutout: cutout.id) ? "Clear more of it" : "Clear the background").fixedSize()
                     }
-                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     Button { Task { await editor.liftSubject(ofCutout: cutout.id) } } label: {
                         Text(editor.liftingCutout == cutout.id ? "Working" : "Cut out the subject").fixedSize()
                     }
-                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     .disabled(editor.liftingCutout != nil)
                     if editor.canUndoPicture(ofCutout: cutout.id) {
                         Button { editor.undoPictureChange(ofCutout: cutout.id) } label: { Text("Put the picture back").fixedSize() }
-                            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     }
                     Text("Clearing makes see-through what touches the picture's edge and has about the edge's color, such as white paper around a figure; pressed again, it takes off a wider range of colors. Cutting out lets the iPad find the person or thing in a photo, and only works on a real iPad.")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                     SectionLabel("Keep it").padding(.top, 4)
@@ -1101,10 +1104,10 @@ struct StagingView: View {
                             keptInLibrary = cutout.id
                         }
                     } label: { Text(keptInLibrary == cutout.id ? "Kept in the library" : "Keep in the library").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     .disabled(keptInLibrary == cutout.id)
                     Text("It is then under \"Add from the library\" in every project, as it looks now.")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                     if editor.project.panels.count > 1 {
@@ -1121,14 +1124,14 @@ struct StagingView: View {
                             }
                         } label: {
                             Text("Copy it onto another panel")
-                                .font(.brand(13, .semibold))
+                                .font(.brand(15, .semibold))
                                 .foregroundStyle(Theme.ink)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(Color.white)
                                 .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.lineStrong, lineWidth: 1))
                         }
                         Text("The copy has this size, place, flip, slide and talking mouth. It is then its own cut-out on that panel.")
-                            .font(.brand(12))
+                            .font(.brand(14))
                             .foregroundStyle(Theme.mute)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -1136,12 +1139,12 @@ struct StagingView: View {
                         editor.removeCutout(cutout.id)
                         self.chosen = nil
                     }
-                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     .padding(.top, 4)
                 } else {
                     SectionLabel("Cut-outs and words")
                     Text("Pick a cut-out on the picture or in the list to change its size, turn it round, or make it slide. Pick a bubble to change what it says.")
-                        .font(.brand(13))
+                        .font(.brand(15))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1166,16 +1169,16 @@ struct StagingView: View {
                     .overlay(Rectangle().strokeBorder(Theme.line, lineWidth: 1))
                     .accessibilityHidden(true)
                 Text(editor.currentPanel.voiceDuration == nil ? "This picture takes its place while the panel's voice is loud. The panel has no voice yet, so it never shows." : "This picture takes its place while the panel's voice is loud. Play panel shows it.")
-                    .font(.brand(12))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button { editor.removeOpenPicture(cutout.id) } label: { Text("Stop talking").fixedSize() }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                 .accessibilityLabel("Remove the second picture of \(cutout.name)")
         } else if pickingOpenFor == cutout.id {
             Text("Pick the picture that shows while the voice is loud, such as the open mouth:")
-                .font(.brand(12))
+                .font(.brand(14))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(library.index.stamps) { stamp in
@@ -1193,7 +1196,7 @@ struct StagingView: View {
                         .frame(width: 44, height: 44)
                         .overlay(Rectangle().strokeBorder(Theme.line, lineWidth: 1))
                         Text(stamp.name)
-                            .font(.brand(13, .semibold))
+                            .font(.brand(15, .semibold))
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                         Spacer(minLength: 0)
@@ -1204,13 +1207,13 @@ struct StagingView: View {
                 .accessibilityLabel("Use \(stamp.name) as the second picture")
             }
             Button { pickingOpenFor = nil } label: { Text("Cancel").fixedSize() }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
         } else {
             Button { pickingOpenFor = cutout.id } label: { Text("Make it talk").fixedSize() }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                 .disabled(library.index.stamps.isEmpty)
             Text("Save the same thing twice as stamps, mouth closed and mouth open. Put the closed one on the panel, then pick the open one here: it shows while the voice is loud.")
-                .font(.brand(12))
+                .font(.brand(14))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
         }

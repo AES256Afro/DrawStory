@@ -7,6 +7,8 @@ final class AppModel {
     let store: ProjectStore
     let library: LibraryModel
     let sync: SyncModel
+    let exportPlace: ExportPlace
+    let exportChoices = ExportChoices()
     private(set) var projects: [StoryProject] = []
     private(set) var editor: EditorModel?
     var message: String?
@@ -29,6 +31,7 @@ final class AppModel {
         store = ProjectStore(root: documents)
         library = LibraryModel(root: documents.appendingPathComponent("Library", isDirectory: true))
         sync = SyncModel(store: store, library: library.store)
+        exportPlace = ExportPlace(appExports: store.exportsDirectory)
         // Both folders exist from first launch so the app shows up in Files with something in it.
         try? FileManager.default.createDirectory(at: store.projectsDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: store.exportsDirectory, withIntermediateDirectories: true)

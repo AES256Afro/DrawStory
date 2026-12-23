@@ -326,7 +326,7 @@ final class ShapeSizeAndBubbleTests: XCTestCase {
     // MARK: Bubbles
 
     func testProjectWithoutBubblesLoadsAndBubblesRoundTrip() throws {
-        XCTAssertEqual(StoryProject.currentFormat, 6)
+        XCTAssertGreaterThanOrEqual(StoryProject.currentFormat, 6)
         let id = UUID()
         let scene = UUID()
         let panel = UUID()
@@ -340,7 +340,7 @@ final class ShapeSizeAndBubbleTests: XCTestCase {
         try FileManager.default.createDirectory(at: store.directory(for: id), withIntermediateDirectories: true)
         try Data(old.utf8).write(to: store.projectFile(id))
         var project = try store.load(id)
-        XCTAssertEqual(project.formatVersion, 6)
+        XCTAssertEqual(project.formatVersion, StoryProject.currentFormat)
         XCTAssertEqual(project.panels[0].motion, .zoomIn)
         XCTAssertTrue(project.panels[0].bubbles.isEmpty, "a file from before bubbles loads with none")
         XCTAssertTrue(Panel().bubbles.isEmpty)

@@ -20,8 +20,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.drawstory.app
         PRODUCT_NAME: DrawStory
-        MARKETING_VERSION: 0.8.0
-        CURRENT_PROJECT_VERSION: 8
+        MARKETING_VERSION: 0.9.0
+        CURRENT_PROJECT_VERSION: 10
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "2"
         # The same iPad app in a window on the Mac. Used to try the app without an iPad or the simulator.

@@ -529,9 +529,9 @@ final class BubbleKindsFontsAndBackgroundTests: XCTestCase {
     }
 
     func testFileFromBeforeTheseKeysLoadsWithDefaultsAndTheNewKeysRoundTrip() throws {
-        XCTAssertEqual(StoryProject.currentFormat, 6, "0.7.0 cannot read the new bubble kinds and would drop the other new keys, so sync and restore there must leave these files alone")
+        XCTAssertGreaterThanOrEqual(StoryProject.currentFormat, 6, "0.7.0 cannot read the new bubble kinds and would drop the other new keys, so sync and restore there must leave these files alone")
         var project = try projectFromBeforeTheNewKeys()
-        XCTAssertEqual(project.formatVersion, 6, "a format 5 file is the current format once loaded")
+        XCTAssertEqual(project.formatVersion, StoryProject.currentFormat, "a format 5 file is the current format once loaded")
         XCTAssertEqual(project.scenes.map(\.hasBackground), [false], "a scene saved before backgrounds has none")
         let bubble = try XCTUnwrap(project.panels[0].bubbles.first)
         XCTAssertEqual(bubble.font, .standard)

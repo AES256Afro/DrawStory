@@ -574,9 +574,9 @@ final class TimingLoopAndMouthTests: XCTestCase {
     // MARK: Tall cut
 
     func testTallCutIsKeptWithTheProjectAndAFileWithoutItLoadsAsFalse() async throws {
-        XCTAssertEqual(StoryProject.currentFormat, 6, "0.7.0 cannot read the new bubble kinds and would drop the other new keys, so sync and restore there must leave these files alone")
+        XCTAssertGreaterThanOrEqual(StoryProject.currentFormat, 6, "0.7.0 cannot read the new bubble kinds and would drop the other new keys, so sync and restore there must leave these files alone")
         let old = try projectFromBeforeTheNewKeys()
-        XCTAssertEqual(old.formatVersion, 6, "a format 5 file is the current format once loaded")
+        XCTAssertEqual(old.formatVersion, StoryProject.currentFormat, "a format 5 file is the current format once loaded")
         XCTAssertFalse(old.tallCut, "a project saved before the choice was kept is exported as drawn")
         XCTAssertFalse(StoryProject(title: "New").tallCut)
         for template in ProjectTemplate.allCases {

@@ -151,6 +151,10 @@ public struct VideoExporter: Sendable {
     /// The most bytes the finished file may have, or nil for no limit. To fit, the picture gets a lower bitrate and,
     /// when that is not enough for its size, fewer pixels in the same shape. The sound is never changed.
     public var maxBytes: Int?
+    /// The most pixels along the picture's longer side, or nil for the project's own size. The shape stays.
+    public var maxLongSide: Int?
+    /// How many bits a second the picture may use when no size limit asks for less.
+    public var quality: ExportQuality
     /// How much of its own volume the music keeps while a voice plays.
     public static let duckedShare = 0.3
 
@@ -171,10 +175,17 @@ public struct VideoExporter: Sendable {
     /// made the file smaller at that size.
     static let farOver = 1.15
 
-    public init(framesPerSecond: Int32 = 30, shape: VideoShape = .asDrawn, maxBytes: Int? = nil) {
+    public init(framesPerSecond: Int32 = 30, shape: VideoShape = .asDrawn, maxBytes: Int? = nil, maxLongSide: Int? = nil, quality: ExportQuality = .high) {
         self.framesPerSecond = framesPerSecond
         self.shape = shape
         self.maxBytes = maxBytes
+        self.maxLongSide = maxLongSide
+        self.quality = quality
+    }
+
+    /// A video made as `preset` says, in `shape`.
+    public init(shape: VideoShape, preset: ExportPreset) {
+        self.init(shape: shape, maxBytes: preset.maxBytes, maxLongSide: preset.longSide, quality: preset.quality)
     }
 
     /// Writes the video to `output`, replacing a file already there, and returns its size. When the export fails,
@@ -205,13 +216,15 @@ public struct VideoExporter: Sendable {
                 let source = store.voiceURL(project: project.id, panel: panel.id)
                 if fm.fileExists(atPath: source.path) {
                     var url = source
-                    if panel.voiceEffect != .normal {
+                    if panel.voiceIsProcessed {
                         let processed = work.appendingPathComponent("\(panel.id.uuidString).m4a")
-                        try VoiceProcessor.render(input: source, effect: panel.voiceEffect, output: processed)
+                        try VoiceProcessor.render(input: source, effect: panel.voiceEffect, room: panel.voiceRoom, clean: panel.voiceClean, output: processed)
                         url = processed
                     }
-                    voices.append(AudioClip(url: url, start: entry.start, maxDuration: entry.duration, volume: 1))
-                    // The pitch effect keeps the take's length, so the take as recorded is loud at the same times.
+                    // A room goes on sounding into the next panel, as it would in a film, but not past the end of the video.
+                    let ringing = min(entry.duration + panel.voiceRoom.tail, total - entry.start)
+                    voices.append(AudioClip(url: url, start: entry.start, maxDuration: ringing, volume: 1, spoken: entry.duration))
+                    // The effects keep the take's timing, so the take as recorded is loud at the same times.
                     if panel.cutouts.contains(where: { $0.talks && fm.fileExists(atPath: store.cutoutOpenURL(project: project.id, cutout: $0.id).path) }) {
                         voiceLevels[entry.index] = VoiceLevels(of: source)
                     }
@@ -247,13 +260,14 @@ public struct VideoExporter: Sendable {
         }
         let soundBytes = sound.map(VideoExporter.bytes(of:)) ?? 0
 
-        let full = shape.size(width: project.width, height: project.height)
-        var plan = Plan(step: 0, bitrate: VideoExporter.fullBitrate)
+        let full = VideoExporter.fitted(shape.size(width: project.width, height: project.height), longSide: maxLongSide)
+        let top = quality.bitrate(width: full.width, height: full.height)
+        var plan = Plan(step: 0, bitrate: top)
         var room = 0.0
         if let maxBytes {
             room = Double(maxBytes) * (1 - VideoExporter.containerShare) - Double(soundBytes)
             guard room > 0 else { throw SizeLimitError.noRoomForPicture(limit: maxBytes, sound: soundBytes) }
-            plan = VideoExporter.plan(bitrate: room * 8 / max(total, 0.001), size: full, from: 0)
+            plan = VideoExporter.plan(bitrate: room * 8 / max(total, 0.001), size: full, from: 0, top: top)
         }
 
         let silent = work.appendingPathComponent("video.mp4")
@@ -288,7 +302,7 @@ public struct VideoExporter: Sendable {
             // The encoder went over what it was asked for. The next try asks for less by the same share and a tenth
             // more, and for at least 15 percent less, so it lands under the limit and not on it.
             let picture = Double(max(1, made.bytes - soundBytes))
-            var next = VideoExporter.plan(bitrate: Double(plan.bitrate) * min(0.85, room / picture * 0.9), size: full, from: plan.step)
+            var next = VideoExporter.plan(bitrate: Double(plan.bitrate) * min(0.85, room / picture * 0.9), size: full, from: plan.step, top: top)
             if picture > room * VideoExporter.farOver, next.step == plan.step, plan.step < VideoExporter.sizeSteps.count - 1 {
                 next.step += 1
             }
@@ -320,9 +334,9 @@ public struct VideoExporter: Sendable {
     /// The plan for a picture that may use `bitrate` bits a second: the largest size, from step `from` down, at which
     /// every pixel still gets `bitsPerPixel`. When no size does, the smallest one is tried anyway: a simple picture
     /// can still fit, and the finished file is checked either way.
-    private static func plan(bitrate: Double, size: (width: Int, height: Int), from: Int) -> Plan {
-        if bitrate >= Double(fullBitrate) {
-            return Plan(step: from, bitrate: fullBitrate)
+    private static func plan(bitrate: Double, size: (width: Int, height: Int), from: Int, top: Int) -> Plan {
+        if bitrate >= Double(top) {
+            return Plan(step: from, bitrate: top)
         }
         let asked = max(1, Int(bitrate))
         for step in from..<sizeSteps.count {
@@ -332,6 +346,13 @@ public struct VideoExporter: Sendable {
             }
         }
         return Plan(step: sizeSteps.count - 1, bitrate: asked)
+    }
+
+    /// `size` made to fit `longSide` pixels along its longer side: the same shape, both sides even, never larger.
+    static func fitted(_ size: (width: Int, height: Int), longSide: Int?) -> (width: Int, height: Int) {
+        let longer = max(size.width, size.height)
+        guard let longSide, longSide > 0, longer > longSide else { return size }
+        return scaled(size, by: Double(longSide) / Double(longer))
     }
 
     /// `size` made smaller by `step` in both directions, which keeps its shape, with both sides even.
@@ -482,6 +503,8 @@ public struct VideoExporter: Sendable {
         var start: Double
         var maxDuration: Double
         var volume: Double
+        /// For a voice: the seconds in which it speaks, without its room's tail. The music steps down for these.
+        var spoken: Double?
     }
 
     private static func time(_ seconds: Double) -> CMTime {
@@ -507,13 +530,26 @@ public struct VideoExporter: Sendable {
             return begin...(begin + length)
         }
 
-        // Voices never overlap: each starts with its panel and is cut at the panel's end.
+        // A voice starts with its panel and its words end with it. Its room's tail can run into the next panel's
+        // voice, so each voice goes on the first track that is free at its start, as the effects do below.
         var spoken: [ClosedRange<Double>] = []
-        if !voices.isEmpty, let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-            for clip in voices {
-                if let range = try await insert(clip, into: track) {
-                    spoken.append(range)
-                }
+        var voiceTracks: [(track: AVMutableCompositionTrack, free: Double)] = []
+        for clip in voices.sorted(by: { $0.start < $1.start }) {
+            var slot = voiceTracks.firstIndex { $0.free <= clip.start }
+            if slot == nil, voiceTracks.count < 4, let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                voiceTracks.append((track, 0))
+                slot = voiceTracks.count - 1
+            }
+            // With every track still ringing, the tail that ends first is cut short for the new voice.
+            let chosen = slot ?? voiceTracks.indices.min { voiceTracks[$0].free < voiceTracks[$1].free }
+            guard let chosen else { continue }
+            if voiceTracks[chosen].free > clip.start {
+                voiceTracks[chosen].track.removeTimeRange(CMTimeRange(start: VideoExporter.time(clip.start), end: VideoExporter.time(voiceTracks[chosen].free)))
+            }
+            if let range = try await insert(clip, into: voiceTracks[chosen].track) {
+                voiceTracks[chosen].free = range.upperBound
+                // The ranges the music steps down for must not overlap, so each ends with its panel.
+                spoken.append(range.lowerBound...min(range.upperBound, range.lowerBound + (clip.spoken ?? clip.maxDuration)))
             }
         }
 

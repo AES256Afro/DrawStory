@@ -32,3 +32,89 @@ struct PreviewPlayer: View {
         }
     }
 }
+
+/// What the notice after an export shows.
+struct ExportNotice: Identifiable {
+    let id = UUID()
+    var title: String
+    var lines: [ExportView.ResultLine]
+    /// The exported file, when one was made.
+    var file: URL?
+}
+
+/// One line of an export's outcome: what was saved or posted, or why not.
+struct ExportResultBox: View {
+    var line: ExportView.ResultLine
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(line.service)
+                .font(.brand(16, .semibold))
+                .foregroundStyle(Theme.ink)
+            Text(line.message)
+                .font(.brand(15))
+                .foregroundStyle(line.succeeded ? Theme.ink : Theme.attention)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            if let link = line.link {
+                Link("Open the post", destination: link)
+                    .font(.brand(15, .semibold))
+                    .frame(minHeight: 44)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white)
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(line.succeeded ? Theme.line : Theme.attention, lineWidth: 1))
+    }
+}
+
+/// Pops up when an export is done: what was made, where it is, and what can be done with it next.
+struct ExportNoticeSheet: View {
+    var notice: ExportNotice
+    var place: ExportPlace
+    @Environment(\.dismiss) private var dismiss
+    @State private var choosingFolder = false
+    @State private var copies: [ExportView.ResultLine] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(notice.title)
+                .font(.brand(22, .bold))
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(notice.lines) { ExportResultBox(line: $0) }
+                    ForEach(copies) { ExportResultBox(line: $0) }
+                }
+            }
+            // The notice is as tall as its lines, up to a point; a post to many channels scrolls.
+            .frame(maxHeight: 340)
+            .fixedSize(horizontal: false, vertical: true)
+            if let file = notice.file {
+                ShareLink(item: file) {
+                    Text("Share to another app")
+                }
+                .buttonStyle(FlatButtonStyle(kind: .dark, height: 48, fill: true))
+                Button("Save a copy in another folder") { choosingFolder = true }
+                    .buttonStyle(FlatButtonStyle(height: 48, fill: true))
+            }
+            Button("Done") { dismiss() }
+                .buttonStyle(FlatButtonStyle(kind: .accent, height: 48, fill: true))
+            Text("To change where exports go: Export, then Options next to Files.")
+                .font(.brand(14))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(24)
+        .frame(width: 520)
+        .background(Color.white)
+        .presentationSizing(.fitted)
+        .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
+            guard let folder = try? result.get(), let file = notice.file else { return }
+            let saved = place.saveCopy(of: file, into: folder)
+            copies.append(ExportView.ResultLine(service: "Copy", succeeded: saved.succeeded, message: saved.message, link: nil))
+        }
+    }
+}

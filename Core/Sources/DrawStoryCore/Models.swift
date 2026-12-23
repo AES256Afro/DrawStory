@@ -21,6 +21,37 @@ public enum VoiceEffect: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// The place a voice seems to be spoken in: its echo is added to the take when it is played and in the video.
+public enum VoiceRoom: String, Codable, CaseIterable, Sendable {
+    case none, hallway, factory, mall, tiledRoom
+
+    public var label: String {
+        switch self {
+        case .none: return "No room"
+        case .hallway: return "Hallway"
+        case .factory: return "Empty factory"
+        case .mall: return "Old mall"
+        case .tiledRoom: return "Tiled room"
+        }
+    }
+
+    /// Seconds the room goes on sounding after the take's last word.
+    public var tail: Double {
+        switch self {
+        case .none: return 0
+        case .hallway: return 1.2
+        case .factory: return 2.6
+        case .mall: return 3.0
+        case .tiledRoom: return 0.8
+        }
+    }
+
+    /// A room this version does not know reads as none: the take is then played dry, not lost with its project.
+    public init(from decoder: Decoder) throws {
+        self = VoiceRoom(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none
+    }
+}
+
 public struct StoryScene: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
     public var title: String
@@ -473,6 +504,11 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
     /// Length of the recorded voice in seconds. nil when the panel has no voice.
     public var voiceDuration: Double?
     public var voiceEffect: VoiceEffect
+    /// The room the voice sounds in. The take itself is kept as recorded.
+    public var voiceRoom: VoiceRoom
+    /// True when steady background noise is taken out of the voice (`NoiseCleaner`) when it is played and in the
+    /// video. The take itself is kept as recorded, so this can be turned off again.
+    public var voiceClean: Bool
     /// How long a panel with one frame shows when it has no voice.
     public var stillDuration: Double
     /// The panel's drawings in playing order. Never empty after `normalize()`.
@@ -518,6 +554,8 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
         self.blackPage = false
         self.fadeIn = false
         self.fadeOut = false
+        self.voiceRoom = .none
+        self.voiceClean = false
         self.id = id
         self.sceneID = sceneID
         self.text = text
@@ -551,6 +589,13 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
         blackPage = try c.decodeIfPresent(Bool.self, forKey: .blackPage) ?? false
         fadeIn = try c.decodeIfPresent(Bool.self, forKey: .fadeIn) ?? false
         fadeOut = try c.decodeIfPresent(Bool.self, forKey: .fadeOut) ?? false
+        voiceRoom = try c.decodeIfPresent(VoiceRoom.self, forKey: .voiceRoom) ?? .none
+        voiceClean = try c.decodeIfPresent(Bool.self, forKey: .voiceClean) ?? false
+    }
+
+    /// True when the voice is not played as it was recorded: the exporter and the players then render it first.
+    public var voiceIsProcessed: Bool {
+        voiceEffect != .normal || voiceRoom != .none || voiceClean
     }
 
     /// True when the picture changes between video frames even though the drawing does not: a pan or zoom, or a sliding cut-out.
@@ -657,7 +702,7 @@ public struct StoryProject: Codable, Identifiable, Equatable, Sendable {
     // loop, talking cut-outs, scene backgrounds, the video's shape, the headline) when they save. Sync and restore
     // leave a file with a higher number alone, so the number has to go up whenever an older version would lose
     // something.
-    public static let currentFormat = 6
+    public static let currentFormat = 7
 
     public var formatVersion: Int
     public var id: UUID

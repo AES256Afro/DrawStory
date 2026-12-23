@@ -26,7 +26,7 @@ final class BubbleColorTests: XCTestCase {
     }
 
     func testFileWithoutAColorAndFileWithAnUnknownOneLoadAsPaper() throws {
-        XCTAssertEqual(StoryProject.currentFormat, 6, "the color came in without a new format")
+        XCTAssertGreaterThanOrEqual(StoryProject.currentFormat, 6, "the color came in with format 6")
         let rest = #""text":"Hello","style":"shout","x":0.4,"y":0.3,"width":0.32,"size":0.055,"tailX":0.34,"tailY":0.46,"start":0,"font":"baskerville","capitals":true,"flipped":true,"bodyWidth":1.5,"bodyHeight":2,"tilt":12"#
         func file(_ color: String) -> String {
             "{\"id\":\"\(UUID().uuidString)\",\(rest)\(color)}"
@@ -80,7 +80,7 @@ final class BubbleColorTests: XCTestCase {
         panel.bubbles = BubbleColor.allCases.map { Bubble(text: "Hello", style: .box, color: $0) }
         var project = StoryProject(title: "Colors", width: 960, height: 540, panels: [panel])
         project = try store.save(project)
-        XCTAssertEqual(project.formatVersion, 6)
+        XCTAssertEqual(project.formatVersion, StoryProject.currentFormat)
         XCTAssertEqual(try store.load(project.id).panels[0].bubbles, panel.bubbles, "every color comes back from a project's file")
         let saved = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: store.projectFile(project.id))) as? [String: Any])
         let panels = try XCTUnwrap(saved["panels"] as? [[String: Any]])

@@ -108,7 +108,7 @@ struct MixView: View {
             Rectangle()
                 .strokeBorder(Theme.attention, style: StrokeStyle(lineWidth: 2, dash: dashed ? [8, 6] : []))
             Text(label)
-                .font(.brand(12, .bold))
+                .font(.brand(14, .bold))
                 .foregroundStyle(Theme.attention)
                 .padding(4)
                 .background(Color.white)
@@ -156,27 +156,27 @@ struct MixView: View {
         SectionLabel("The close part").padding(.top, 4)
         HStack(spacing: 6) {
             Button("Closer") { editor.setClosePart(x: part.midX, y: part.midY, width: part.width - 0.1) }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                 .disabled(part.width <= Panel.closeWidths.lowerBound + 0.001)
             Button("Wider") { editor.setClosePart(x: part.midX, y: part.midY, width: part.width + 0.1) }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                 .disabled(part.width >= Panel.closeWidths.upperBound - 0.001)
         }
         // Two rows: four words in one row do not fit the side column.
         HStack(spacing: 6) {
             Button("Left") { editor.setClosePart(x: part.midX - step, y: part.midY, width: part.width) }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
             Button("Right") { editor.setClosePart(x: part.midX + step, y: part.midY, width: part.width) }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
         }
         HStack(spacing: 6) {
             Button("Up") { editor.setClosePart(x: part.midX, y: part.midY - step, width: part.width) }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
             Button("Down") { editor.setClosePart(x: part.midX, y: part.midY + step, width: part.width) }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
         }
         Text("Shows \(Int((part.width * 100).rounded())) percent of the picture's width. Drag the frame on the picture to place it." + (editor.videoShape.cutsPicture ? " The video's shape is \"\(editor.videoShape.label)\", which cuts every picture to its middle: it shows the middle of the framed part." : ""))
-            .font(.brand(12))
+            .font(.brand(14))
             .foregroundStyle(Theme.mute)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -219,23 +219,23 @@ struct MixView: View {
         let recording = editor.recorder.isRecording && editor.soundRecording
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Button(makingPreview ? "Preparing" : "Play") { play() }
-                    .buttonStyle(FlatButtonStyle(kind: .dark, height: 40))
+                Button(makingPreview ? "Preparing" : "Play the whole story") { play() }
+                    .buttonStyle(FlatButtonStyle(kind: .dark, height: 44))
                     .disabled(makingPreview)
                 Button(recording ? "Stop  \(TimeText.short(editor.recorder.elapsed))" : "Record a sound") {
                     Task { await editor.toggleSoundRecording() }
                 }
-                .buttonStyle(FlatButtonStyle(kind: recording ? .dark : .accent, height: 40))
+                .buttonStyle(FlatButtonStyle(kind: recording ? .dark : .accent, height: 44))
                 .disabled((editor.recorder.isRecording && !recording) || editor.countdown != nil)
                 Button("Add a sound file") {
                     importAsMusic = false
                     importing = true
                 }
-                .buttonStyle(FlatButtonStyle(height: 40))
+                .buttonStyle(FlatButtonStyle(height: 44))
                 .accessibilityLabel("Add a sound file to panel \(editor.project.label(forPanelAt: editor.selected))")
                 Spacer(minLength: 4)
                 Text(TimeText.short(total))
-                    .font(.brand(13))
+                    .font(.brand(15))
                     .foregroundStyle(Theme.mute)
             }
             if editor.microphoneDenied {
@@ -258,7 +258,7 @@ struct MixView: View {
     private func row(_ name: String, _ blocks: [Block], total: Double) -> some View {
         HStack(spacing: 8) {
             Text(name.uppercased())
-                .font(.brand(11, .bold))
+                .font(.brand(13, .bold))
                 .foregroundStyle(Theme.mute)
                 .frame(width: 56, alignment: .leading)
             GeometryReader { geo in
@@ -270,7 +270,7 @@ struct MixView: View {
                             if let panel = block.panel { editor.select(panel) }
                         } label: {
                             Text(block.title)
-                                .font(.brand(11, .semibold))
+                                .font(.brand(13, .semibold))
                                 .foregroundStyle(block.text)
                                 .lineLimit(1)
                                 .padding(.horizontal, 4)
@@ -285,7 +285,8 @@ struct MixView: View {
                     }
                 }
             }
-            .frame(height: 32)
+            // A block is tapped to open its panel, so a row is as tall as any other button.
+            .frame(height: 44)
         }
     }
 
@@ -297,24 +298,25 @@ struct MixView: View {
         let kept = kept
         return VStack(alignment: .leading, spacing: 10) {
                 Text("Panel \(editor.project.label(forPanelAt: editor.selected))")
-                    .font(.brand(15, .bold))
+                    .font(.brand(16, .bold))
                     .foregroundStyle(Theme.ink)
                 SectionLabel("Voice")
                 HStack(spacing: 6) {
                     ForEach(VoiceEffect.allCases, id: \.self) { effect in
                         Button(effect.label) { editor.setEffect(effect) }
-                            .buttonStyle(FlatButtonStyle(kind: panel.voiceEffect == effect ? .dark : .plain, fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(kind: panel.voiceEffect == effect ? .dark : .plain, fontSize: 15, fill: true))
                     }
                 }
+                VoiceRoomControls(editor: editor)
                 Text(panel.voiceDuration.map { "Recorded, \(TimeText.short($0)). Record or change it in Quick or Storyboard." } ?? "No voice on this panel yet. Record one in Quick or Storyboard.")
-                    .font(.brand(12))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
 
                 SectionLabel("Sounds on this panel").padding(.top, 4)
                 if panel.sounds.isEmpty {
                     Text("None. Record a sound or add a sound file (MP3, WAV, M4A), and it starts with this panel.")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -326,13 +328,13 @@ struct MixView: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                     ForEach(PanelMotion.allCases, id: \.self) { motion in
                         Button(motion.label) { editor.setMotion(motion) }
-                            .buttonStyle(FlatButtonStyle(kind: panel.motion == motion ? .dark : .plain, fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(kind: panel.motion == motion ? .dark : .plain, fontSize: 15, fill: true))
                     }
                 }
                 Text(panel.motion == .closeUp
                      ? "The panel shows only the framed part of its picture, for its whole length. Copy a panel and make the copy a close-up to cut from a wide view to a face."
                      : "The picture stays flat. A move runs for the length of the panel.")
-                    .font(.brand(12))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
                 if panel.motion.usesClosePart {
@@ -347,7 +349,7 @@ struct MixView: View {
                     editor.setFade(in: panel.fadeIn, out: !panel.fadeOut)
                 }
                 Text("A fade takes 0.6 seconds, or half the panel when the panel is shorter. The picture fades; captions, the headline and the sound do not. Fade in on a scene's first panel for an intro. Play shows it.")
-                    .font(.brand(12))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -358,19 +360,19 @@ struct MixView: View {
                 SectionLabel("Music for the whole video").padding(.top, 4)
                 if let music = editor.project.music {
                     Text("\(music.name), \(TimeText.short(music.duration)), volume \(Int((music.volume * 100).rounded()))%")
-                        .font(.brand(13, .semibold))
+                        .font(.brand(15, .semibold))
                         .foregroundStyle(Theme.ink)
                     HStack(spacing: 6) {
                         Button("Quieter") { editor.changeMusicVolume(by: -0.1) }
-                            .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                         Button("Louder") { editor.changeMusicVolume(by: 0.1) }
-                            .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                         Button("Remove") { editor.removeMusic() }
-                            .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     }
                 } else {
                     Text("None yet. Music repeats to the end of the video and gets quieter while a voice plays.")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -378,9 +380,9 @@ struct MixView: View {
                     importAsMusic = true
                     importing = true
                 }
-                .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                 Button("Sounds in the library") { editor.openLibrary(from: .mix) }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -390,39 +392,39 @@ struct MixView: View {
     private func soundControls(_ sound: SoundClip, kept: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("\(sound.name), \(TimeText.short(sound.duration))")
-                .font(.brand(13, .semibold))
+                .font(.brand(15, .semibold))
                 .foregroundStyle(Theme.ink)
             Text("Starts \(String(format: "%.2f", sound.offset)) s into the panel, volume \(Int((sound.volume * 100).rounded()))%")
-                .font(.brand(12))
+                .font(.brand(14))
                 .foregroundStyle(Theme.mute)
             // Two to a row: the side column is 300 points wide and four labels do not fit across it.
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                 Button("Earlier") { editor.changeSound(sound.id, offsetBy: -0.25) }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                     .disabled(sound.offset <= 0)
                 Button("Later") { editor.changeSound(sound.id, offsetBy: 0.25) }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                 Button("Quieter") { editor.changeSound(sound.id, volumeBy: -0.1) }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                 Button("Louder") { editor.changeSound(sound.id, volumeBy: 0.1) }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                 Button(editor.playback.isPlaying ? "Stop" : "Play") { editor.playSound(file: editor.soundFile(sound.id)) }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                 Button("Remove") { editor.removeSound(sound.id) }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                 Button("Trim silence") { editor.trimSound(sound.id) }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                     .accessibilityLabel("Trim the silence off \(sound.name)")
                 if editor.canUndoTrim(sound: sound.id) {
                     Button("Undo trim") { editor.undoTrim(sound: sound.id) }
-                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                 }
             }
             Button(kept ? "In the library" : "Keep in library") {
                 library.addSound(name: sound.name, copying: editor.soundFile(sound.id), duration: sound.duration)
                 self.kept.insert(sound.id)
             }
-            .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
             .disabled(kept)
         }
         .padding(10)

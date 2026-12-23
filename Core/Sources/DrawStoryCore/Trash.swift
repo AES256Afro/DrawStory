@@ -1,9 +1,9 @@
 import Foundation
 
-/// A deleted panel or frame that can still be put back.
+/// A deleted panel, frame or voice take that can still be put back.
 public struct TrashEntry: Codable, Identifiable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case panel, frame
+        case panel, frame, voice
     }
 
     public var id: UUID
@@ -18,10 +18,12 @@ public struct TrashEntry: Codable, Identifiable, Equatable, Sendable {
     public var panel: Panel?
     /// The frame as it was. Only for a frame.
     public var frame: PanelFrame?
-    /// The panel the frame belonged to. Only for a frame.
+    /// The panel the frame or the voice belonged to. Only for a frame and a voice.
     public var panelID: UUID?
+    /// How long the take was, in seconds. Only for a voice.
+    public var voiceDuration: Double?
 
-    public init(id: UUID = UUID(), date: Date = Date(), kind: Kind, label: String, index: Int, panel: Panel? = nil, frame: PanelFrame? = nil, panelID: UUID? = nil) {
+    public init(id: UUID = UUID(), date: Date = Date(), kind: Kind, label: String, index: Int, panel: Panel? = nil, frame: PanelFrame? = nil, panelID: UUID? = nil, voiceDuration: Double? = nil) {
         self.id = id
         self.date = date
         self.kind = kind
@@ -30,6 +32,7 @@ public struct TrashEntry: Codable, Identifiable, Equatable, Sendable {
         self.panel = panel
         self.frame = frame
         self.panelID = panelID
+        self.voiceDuration = voiceDuration
     }
 }
 
@@ -73,6 +76,14 @@ public extension ProjectStore {
     func moveToTrash(frame: PanelFrame, of panel: UUID, index: Int, label: String, project: UUID, date: Date = Date()) throws -> TrashEntry {
         let entry = TrashEntry(date: date, kind: .frame, label: label, index: index, frame: frame, panelID: panel)
         return try moveToTrash(frameFiles(project: project, frame: frame.id), as: entry, project: project)
+    }
+
+    /// Moves a panel's voice take into a new trash entry and returns that entry. `index` is the panel's position in
+    /// the project's panels. The panel and everything else it keeps stay where they are.
+    @discardableResult
+    func moveToTrash(voiceOf panel: UUID, duration: Double, index: Int, label: String, project: UUID, date: Date = Date()) throws -> TrashEntry {
+        let entry = TrashEntry(date: date, kind: .voice, label: label, index: index, panelID: panel, voiceDuration: duration)
+        return try moveToTrash([voiceURL(project: project, panel: panel)], as: entry, project: project)
     }
 
     /// What is in the project's trash, newest first. A folder whose entry.json is missing or cannot be read is

@@ -26,6 +26,15 @@ enum BrandFont {
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }
 
+    /// How much larger than its set size the type may become when the iPad's text size is turned up. The screens
+    /// are laid out in fixed columns, which hold up to this and not beyond.
+    static let largest: CGFloat = 1.2
+
+    /// A size that follows the iPad's text size setting: never smaller than set, and at most `largest` times it.
+    static func scaled(_ size: CGFloat) -> CGFloat {
+        min(max(UIFontMetrics.default.scaledValue(for: size), size), (size * largest).rounded())
+    }
+
     /// One file holds every weight from 300 to 700, so the weight is set on the font's weight axis and not by
     /// asking for a differently named font.
     static func uiFont(_ size: CGFloat, _ weight: Font.Weight) -> UIFont {
@@ -47,9 +56,9 @@ enum BrandFont {
 }
 
 extension Font {
-    /// The brand typeface at a fixed size.
+    /// The brand typeface at `size` points, a little larger when the iPad's text size is turned up (`BrandFont.scaled`).
     static func brand(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        Font(BrandFont.uiFont(size, weight))
+        Font(BrandFont.uiFont(BrandFont.scaled(size), weight))
     }
 }
 
@@ -59,7 +68,7 @@ struct FlatButtonStyle: ButtonStyle {
 
     var kind: Kind = .plain
     var height: CGFloat = 44
-    var fontSize: CGFloat = 14
+    var fontSize: CGFloat = 15
     var fill = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -79,7 +88,9 @@ private struct FlatButtonBody: View {
         configuration.label
             .font(.brand(fontSize, .semibold))
             .lineLimit(1)
-            .padding(.horizontal, 14)
+            // A label a few points too wide gets a little smaller before it is cut off with dots.
+            .minimumScaleFactor(0.85)
+            .padding(.horizontal, 12)
             .frame(maxWidth: fill ? .infinity : nil, minHeight: height)
             .foregroundStyle(foreground)
             .background(background)
@@ -134,7 +145,7 @@ struct SectionLabel: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.brand(12, .bold))
+            .font(.brand(13, .bold))
             .foregroundStyle(Theme.mute)
     }
 }

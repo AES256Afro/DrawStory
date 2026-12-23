@@ -83,25 +83,25 @@ struct ScriptView: View {
                     .foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 Button(speakingAll ? "Speaking" : "Speak the panels without a voice") { speakAll() }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
                     .disabled(speakingAll || editor.speakingPanel != nil || unvoiced.isEmpty)
                 Button(workingAll ? "Working" : "Turn every voice into text") { transcribeAll() }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
                     .disabled(workingAll || working != nil || !editor.project.panels.contains { $0.voiceDuration != nil })
                 Button("Import a script") { importing = true }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
                 Button("Back to panels") { editor.tab = .storyboard }
-                    .buttonStyle(FlatButtonStyle(kind: .dark, height: 40, fontSize: 13))
+                    .buttonStyle(FlatButtonStyle(kind: .dark, height: 44, fontSize: 15))
             }
             CheckBox(isOn: editor.project.showCaptions, label: "Show each panel's text as a caption in the video") {
                 editor.setShowCaptions(!editor.project.showCaptions)
             }
             HStack(spacing: 8) {
                 Text(verbatim: "\"Speak it\" uses: \(voiceName)")
-                    .font(.brand(13))
+                    .font(.brand(15))
                     .foregroundStyle(Theme.ink)
                 Button("Choose a voice") { choosingVoice = true }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
                     .disabled(editor.speakingPanel != nil || speakingAll)
             }
             .sheet(isPresented: $choosingVoice) {
@@ -111,7 +111,7 @@ struct ScriptView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(editor.project.scenes.enumerated()), id: \.element.id) { number, scene in
                         Text("\(number + 1)  \(scene.title)".uppercased())
-                            .font(.brand(13, .bold))
+                            .font(.brand(15, .bold))
                             .foregroundStyle(Theme.ink)
                             .padding(.top, number == 0 ? 0 : 10)
                         ForEach(editor.project.panelIndices(in: scene.id), id: \.self) { index in
@@ -119,7 +119,7 @@ struct ScriptView: View {
                         }
                     }
                     Text("Import takes a text file and makes a new scene with one panel for each paragraph. Turning a voice into text happens on this iPad and replaces the panel's text. \"Speak it\" has the iPad's own voice say a panel's text and keeps that as the panel's voice; the High and Low voice effects work on it too.")
-                        .font(.brand(12))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .padding(.top, 8)
                 }
@@ -147,7 +147,7 @@ struct ScriptView: View {
         let panel = editor.project.panels[index]
         return HStack(alignment: .top, spacing: 10) {
             Text(editor.project.label(forPanelAt: index))
-                .font(.brand(13, .semibold))
+                .font(.brand(15, .semibold))
                 .foregroundStyle(Theme.mute)
                 .frame(width: 40, alignment: .leading)
                 .padding(.top, 10)
@@ -157,8 +157,8 @@ struct ScriptView: View {
                 .fieldBox()
                 .accessibilityLabel("Text for panel \(editor.project.label(forPanelAt: index))")
             if panel.voiceDuration != nil {
-                Button(working == panel.id ? "Working" : "From the voice") { transcribe(index) }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                Button(working == panel.id ? "Working" : "Text from the voice") { transcribe(index) }
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
                     .disabled(working != nil || workingAll)
                     .accessibilityLabel("Turn the voice of panel \(editor.project.label(forPanelAt: index)) into text")
             }
@@ -170,7 +170,7 @@ struct ScriptView: View {
                         Task { await editor.speakText(at: index) }
                     }
                 }
-                .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
                 .disabled(editor.speakingPanel != nil || speakingAll || editor.recorder.isRecording)
                 .accessibilityLabel("Have the iPad's voice say the text of panel \(editor.project.label(forPanelAt: index))")
             }
@@ -261,14 +261,14 @@ struct CardsView: View {
                         .foregroundStyle(Theme.ink)
                     Spacer(minLength: 8)
                     Button("Back to panels") { editor.tab = .storyboard }
-                        .buttonStyle(FlatButtonStyle(kind: .dark, height: 40, fontSize: 13))
+                        .buttonStyle(FlatButtonStyle(kind: .dark, height: 44, fontSize: 15))
                 }
                 HStack(alignment: .top, spacing: 20) {
                     card(name: "Title card", hint: "Shown before the first panel.", card: editor.project.titleCard, titlePlaceholder: editor.project.title) { editor.setTitleCard($0) }
                     card(name: "End card", hint: "Shown after the last panel.", card: editor.project.endCard, titlePlaceholder: "The end") { editor.setEndCard($0) }
                 }
                 Text("Cards are plain type on a white page. They are left out when you play a single scene or panel.")
-                    .font(.brand(12))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
             }
             .padding(.horizontal, 20)
@@ -302,7 +302,7 @@ struct CardsView: View {
                             .multilineTextAlignment(.center)
                         if !card.secondLine.isEmpty {
                             Text(card.secondLine)
-                                .font(.brand(13))
+                                .font(.brand(15))
                                 .foregroundStyle(Theme.ink)
                                 .multilineTextAlignment(.center)
                         }
@@ -320,14 +320,14 @@ struct CardsView: View {
                 .accessibilityLabel("\(name) second line")
             HStack(spacing: 6) {
                 Button("Shorter") { changed { $0.seconds = max(1, $0.seconds - 1) } }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     .disabled(card.seconds <= 1)
                 Button("Longer") { changed { $0.seconds = min(10, $0.seconds + 1) } }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     .disabled(card.seconds >= 10)
             }
             Text(hint)
-                .font(.brand(12))
+                .font(.brand(14))
                 .foregroundStyle(Theme.mute)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -357,7 +357,7 @@ struct SpeechVoiceSheet: View {
                 .font(.brand(22, .bold))
                 .foregroundStyle(Theme.ink)
             Text("These are the speech voices on this iPad. \"Speak it\" uses the one that is dark here. Change it between panels to give each character a voice of its own; the takes already made stay as they are.")
-                .font(.brand(13))
+                .font(.brand(15))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView {
@@ -368,7 +368,7 @@ struct SpeechVoiceSheet: View {
                     }
                     if shown.isEmpty {
                         Text("This iPad has no speech voice in its own language. Show every language to see the others.")
-                            .font(.brand(13))
+                            .font(.brand(15))
                             .foregroundStyle(Theme.attention)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -402,16 +402,16 @@ struct SpeechVoiceSheet: View {
                     Text(verbatim: name)
                     if !language.isEmpty {
                         Text(verbatim: language)
-                            .font(.brand(12))
+                            .font(.brand(14))
                             .opacity(0.75)
                     }
                     Spacer(minLength: 0)
                 }
             }
-            .buttonStyle(FlatButtonStyle(kind: editor.speechVoice == id ? .dark : .plain, height: 40, fontSize: 14, fill: true))
+            .buttonStyle(FlatButtonStyle(kind: editor.speechVoice == id ? .dark : .plain, height: 44, fontSize: 15, fill: true))
             .accessibilityLabel(language.isEmpty ? name : "\(name), \(language)")
             Button("Hear it") { editor.hearSpeechVoice(id, saying: sample) }
-                .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
                 .accessibilityLabel("Hear \(name)")
         }
     }
@@ -422,12 +422,12 @@ private struct VoiceHelp: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("More voices, and better-sounding versions of these, are added in the iPad's settings: Settings, Accessibility, Read & Speak, Voices (on iPadOS 18 it is Spoken Content in place of Read & Speak). They are in this list the next time it opens.")
-                .font(.brand(12))
+                .font(.brand(14))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
             // Opened on 2026-12-22: its part "Change how spoken content sounds" names the Voices setting.
             Link("Apple: Hear iPad speak the screen, selected text, and typing feedback", destination: URL(string: "https://support.apple.com/guide/ipad/hear-whats-on-the-screen-or-typed-ipad9a247097/ipados")!)
-                .font(.brand(12))
+                .font(.brand(14))
         }
     }
 }

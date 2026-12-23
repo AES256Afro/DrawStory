@@ -57,7 +57,7 @@ struct QuickView: View {
                                 .frame(minWidth: 120, maxWidth: .infinity)
                                 .frame(height: 67.5)
                                 Text(label(index: index, panel: panel))
-                                    .font(.brand(12))
+                                    .font(.brand(14))
                                     .foregroundStyle(Theme.ink)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 4)
@@ -101,15 +101,15 @@ struct QuickView: View {
                 Button("Copy previous") {
                     if editor.currentIsEmpty { editor.copyPreviousPanel() } else { confirmCopy = true }
                 }
-                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                 .disabled(!editor.canCopyPrevious)
                 Button("Delete panel") { confirmDelete = true }
-                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
             }
             MoreScreens(editor: editor, origin: .quick)
             if editor.currentPanel.frames.count > 1 {
                 Text("This panel is an animation of \(editor.currentPanel.frames.count) frames. Quick shows frame \(editor.selectedFrame + 1); the Draw tab has them all.")
-                    .font(.brand(13))
+                    .font(.brand(15))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -124,7 +124,7 @@ struct QuickView: View {
     private var footer: some View {
         VStack(spacing: 8) {
             Button("Next panel") { editor.nextPanel() }
-                .buttonStyle(FlatButtonStyle(kind: .dark, height: 64, fontSize: 17, fill: true))
+                .buttonStyle(FlatButtonStyle(kind: .dark, height: 64, fontSize: 18, fill: true))
             HStack(spacing: 8) {
                 Button(makingPreview ? "Preparing" : "Play all") { playAll() }
                     .buttonStyle(FlatButtonStyle(height: 48, fill: true))

@@ -96,7 +96,7 @@ struct StopMotionCamera: View {
             .overlay(alignment: .bottom) {
                 if let note {
                     Text(note)
-                        .font(.brand(15))
+                        .font(.brand(16))
                         .foregroundStyle(Color.white)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -154,7 +154,7 @@ struct StopMotionCamera: View {
             // Not a SectionLabel: that one is drawn in Theme.mute, which does not read on black.
             Text("Frame before")
                 .textCase(.uppercase)
-                .font(.brand(12, .bold))
+                .font(.brand(14, .bold))
                 .foregroundStyle(Theme.line)
             HStack(spacing: 6) {
                 ForEach(OnionSkin.allCases, id: \.self) { choice in
@@ -172,14 +172,14 @@ struct StopMotionCamera: View {
 
     private var shutter: some View {
         Button("Take photo", action: take)
-            .buttonStyle(FlatButtonStyle(kind: .accent, height: 64, fontSize: 17, fill: true))
+            .buttonStyle(FlatButtonStyle(kind: .accent, height: 64, fontSize: 18, fill: true))
             .disabled(!camera.isLive || camera.isTaking || leaving)
     }
 
     private var closing: some View {
         VStack(alignment: .trailing, spacing: 6) {
             Text(countText)
-                .font(.brand(13))
+                .font(.brand(15))
                 .foregroundStyle(Theme.line)
             Button("Done", action: done)
                 .buttonStyle(FlatButtonStyle())
@@ -199,22 +199,22 @@ struct StopMotionCamera: View {
         VStack(spacing: 14) {
             if let text {
                 Text(text)
-                    .font(.brand(17, .semibold))
+                    .font(.brand(18, .semibold))
                     .foregroundStyle(Color.white)
             }
             if settings {
                 // Settings does not always open on the app's own page.
                 Text("Turn on Camera in Settings. If Settings opens somewhere else: Apps, DrawStory, Camera.")
-                    .font(.brand(13))
+                    .font(.brand(15))
                     .foregroundStyle(Theme.line)
             }
             HStack(spacing: 8) {
                 if settings, let url = URL(string: UIApplication.openSettingsURLString) {
                     Button("Open Settings") { openURL(url) }
-                        .buttonStyle(FlatButtonStyle(kind: .accent, height: 52, fontSize: 15))
+                        .buttonStyle(FlatButtonStyle(kind: .accent, height: 52, fontSize: 16))
                 }
                 Button("Done", action: close)
-                    .buttonStyle(FlatButtonStyle(height: 52, fontSize: 15))
+                    .buttonStyle(FlatButtonStyle(height: 52, fontSize: 16))
             }
             .padding(.top, 6)
         }

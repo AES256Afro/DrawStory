@@ -8,7 +8,8 @@ enum AppTab: String, CaseIterable {
     case quick = "Quick"
     case storyboard = "Storyboard"
     case draw = "Draw"
-    case mix = "Mix"
+    // Named for what people come here to do: watch the whole story run, and set its sounds.
+    case mix = "Play and mix"
     case export = "Export"
     // Opened from Storyboard or Draw, not from the tab bar.
     case script = "Script"
@@ -101,6 +102,8 @@ final class EditorModel: Identifiable {
     private(set) var microphoneDenied = false
     /// The screen the library was opened from, so its Back button returns there.
     private(set) var libraryReturn: AppTab = .draw
+    /// The tab Staging was opened from: Quick, Storyboard or Draw.
+    private(set) var stagingReturn: AppTab = .storyboard
     /// The scene being recorded as one take, while that is running.
     private(set) var sceneRecording: UUID?
     /// The number showing during the count before a voice recording starts. nil when no count is running.
@@ -733,7 +736,7 @@ final class EditorModel: Identifiable {
         }
     }
 
-    /// Puts a deleted panel or frame back where it was and opens it.
+    /// Puts a deleted panel, frame or voice back where it was and opens it.
     func putBack(_ entry: TrashEntry) {
         stopAudio()
         saveNow()
@@ -784,6 +787,20 @@ final class EditorModel: Identifiable {
                     selectedFrame = place
                 }
                 thumbnails[frame.id] = makeThumbnail(for: frame)
+                selected = at
+            case .voice:
+                guard let owner = entry.panelID else { return }
+                guard let at = project.panels.firstIndex(where: { $0.id == owner }) else {
+                    message = "The panel this voice belonged to was deleted. Put the panel back first, then the voice."
+                    return
+                }
+                if let length = project.panels[at].voiceDuration {
+                    // The panel got another take since. That one goes to the trash in its place, so neither is lost.
+                    _ = try store.moveToTrash(voiceOf: owner, duration: length, index: at, label: "Panel \(project.label(forPanelAt: at)), voice, as it was before putting one back", project: project.id)
+                }
+                try store.restoreFiles(of: entry, project: project.id)
+                project.panels[at].voiceDuration = entry.voiceDuration ?? VoiceProcessor.duration(of: store.voiceURL(project: project.id, panel: owner))
+                forgetUntrimmed(owner)
                 selected = at
             }
         } catch {
@@ -1373,6 +1390,7 @@ final class EditorModel: Identifiable {
             try VoiceSplitter.cut(take, ranges: parts, to: outputs)
             for (offset, index) in targets.enumerated() {
                 project.panels[index].voiceDuration = VoiceProcessor.duration(of: outputs[offset])
+                project.panels[index].voiceClean = reduceNoise
             }
             persist()
             if parts.count < indices.count {
@@ -1408,7 +1426,7 @@ final class EditorModel: Identifiable {
 
     /// Whether voice takes go through the system's noise reduction. Sound effects never do: it is tuned for speech.
     private var reduceNoise: Bool {
-        UserDefaults.standard.bool(forKey: "settings.reduceNoise")
+        AppSettings.reduceNoiseIsOn
     }
 
     func toggleRecording() async {
@@ -1452,6 +1470,9 @@ final class EditorModel: Identifiable {
             try? fm.removeItem(at: voiceURL)
             try fm.moveItem(at: take, to: voiceURL)
             project.panels[selected].voiceDuration = length
+            // The system's noise reduction works while the take is made. The clean-up works on what is left, and
+            // is all there is where the system's is missing, so a new take starts with it when noise is to be reduced.
+            project.panels[selected].voiceClean = reduceNoise
             forgetUntrimmed(currentPanel.id)
             persist()
         } catch {
@@ -1493,6 +1514,8 @@ final class EditorModel: Identifiable {
             try? fm.removeItem(at: file)
             try fm.moveItem(at: spoken, to: file)
             project.panels[now].voiceDuration = VoiceProcessor.duration(of: file)
+            // The iPad's own voice comes without a room around it.
+            project.panels[now].voiceClean = false
             forgetUntrimmed(panel)
             persist()
             return true
@@ -1530,18 +1553,26 @@ final class EditorModel: Identifiable {
             return
         }
         do {
-            try playback.play(url: voiceURL, effect: currentPanel.voiceEffect)
+            try playback.play(url: voiceURL, effect: currentPanel.voiceEffect, room: currentPanel.voiceRoom, clean: currentPanel.voiceClean)
         } catch {
             message = "The voice could not be played: \(error.localizedDescription)"
         }
     }
 
+    /// Moves the open panel's take to the trash, where it stays for 30 days as a deleted panel does.
     func deleteVoice() {
         playback.stop()
-        try? FileManager.default.removeItem(at: voiceURL)
+        guard let length = currentPanel.voiceDuration else { return }
+        do {
+            _ = try store.moveToTrash(voiceOf: currentPanel.id, duration: length, index: selected, label: "Panel \(project.label(forPanelAt: selected)), voice", project: project.id)
+        } catch {
+            message = "The voice could not be moved to the trash, so it was kept: \(error.localizedDescription)"
+            return
+        }
         project.panels[selected].voiceDuration = nil
         forgetUntrimmed(currentPanel.id)
         persist()
+        refreshTrash()
     }
 
     // MARK: Trimming a take or a sound
@@ -1740,6 +1771,22 @@ final class EditorModel: Identifiable {
         guard effect != currentPanel.voiceEffect else { return }
         playback.stop()
         project.panels[selected].voiceEffect = effect
+        persist()
+    }
+
+    /// Puts the open panel's voice in a room. The take is kept as recorded; the room is added when it plays.
+    func setRoom(_ room: VoiceRoom) {
+        guard room != currentPanel.voiceRoom else { return }
+        playback.stop()
+        project.panels[selected].voiceRoom = room
+        persist()
+    }
+
+    /// Takes steady background noise out of the open panel's voice, or leaves it in.
+    func setVoiceClean(_ on: Bool) {
+        guard on != currentPanel.voiceClean else { return }
+        playback.stop()
+        project.panels[selected].voiceClean = on
         persist()
     }
 
@@ -1949,6 +1996,13 @@ final class EditorModel: Identifiable {
 
     // MARK: Stamps and history
 
+    /// Opens Staging for the open panel and remembers the screen it was opened from, to go back there.
+    func openStaging() {
+        pause()
+        if AppTab.bar.contains(tab) { stagingReturn = tab }
+        tab = .staging
+    }
+
     func openLibrary(from origin: AppTab) {
         pause()
         libraryReturn = origin
@@ -1957,7 +2011,11 @@ final class EditorModel: Identifiable {
 
     /// The tab that is marked in the bar while the open screen shows.
     var barTab: AppTab {
-        tab == .library ? libraryReturn.barTab : tab.barTab
+        switch tab {
+        case .library: return libraryReturn.barTab
+        case .staging: return stagingReturn
+        default: return tab.barTab
+        }
     }
 
     /// The open frame's drawing cropped to its strokes, for saving as a stamp. nil when nothing is drawn.
@@ -2448,23 +2506,12 @@ final class EditorModel: Identifiable {
     // MARK: Video
 
     /// Saves an MP4 into Exports (visible in Files) and returns where it went.
-    func exportVideo() async throws -> URL {
+    /// The video in Exports, made as `preset` says: picture size, quality and the most bytes the file may have.
+    /// `note` goes into the file name, as in "Kite day for Discord".
+    func exportVideo(preset: ExportPreset, note: String? = nil) async throws -> (url: URL, made: ExportedVideo) {
         pause()
-        let url = store.exportURL(title: project.title)
-        var exporter = VideoExporter()
-        exporter.shape = videoShape
-        try await exporter.export(project: project, store: store, to: url)
-        return url
-    }
-
-    /// A second copy of the video in Exports, made small enough to fit a size limit. `note` goes into the file name.
-    func exportVideo(fitting bytes: Int, note: String) async throws -> (url: URL, made: ExportedVideo) {
-        pause()
-        let url = store.exportURL(title: "\(project.title) \(note)")
-        var exporter = VideoExporter()
-        exporter.shape = videoShape
-        exporter.maxBytes = bytes
-        let made = try await exporter.export(project: project, store: store, to: url)
+        let url = store.exportURL(title: note.map { "\(project.title) \($0)" } ?? project.title)
+        let made = try await VideoExporter(shape: videoShape, preset: preset).export(project: project, store: store, to: url)
         return (url, made)
     }
 

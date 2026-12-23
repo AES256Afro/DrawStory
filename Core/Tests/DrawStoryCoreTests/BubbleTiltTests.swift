@@ -19,7 +19,7 @@ final class BubbleTiltTests: XCTestCase {
     // MARK: The stored value
 
     func testFileWithoutTiltLoadsUprightAndATiltRoundTrips() throws {
-        XCTAssertEqual(StoryProject.currentFormat, 6, "the tilt came in without a new format")
+        XCTAssertGreaterThanOrEqual(StoryProject.currentFormat, 6, "the tilt came in with format 6")
         let id = UUID()
         let scene = UUID()
         let panel = UUID()
@@ -46,7 +46,7 @@ final class BubbleTiltTests: XCTestCase {
         XCTAssertEqual(tilted.tilt, -17.5)
         project.panels[0].bubbles = [upright, tilted]
         project = try store.save(project)
-        XCTAssertEqual(project.formatVersion, 6)
+        XCTAssertEqual(project.formatVersion, StoryProject.currentFormat)
         XCTAssertEqual(try store.load(id).panels[0].bubbles, [upright, tilted], "a tilt comes back as it was written")
         let saved = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: store.projectFile(id))) as? [String: Any])
         let panels = try XCTUnwrap(saved["panels"] as? [[String: Any]])

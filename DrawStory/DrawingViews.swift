@@ -1,3 +1,4 @@
+import AVFoundation
 import DrawStoryCore
 import PhotosUI
 import SwiftUI
@@ -84,6 +85,10 @@ struct DrawingToolbar: View {
 struct CanvasArea: View {
     var editor: EditorModel
     @Environment(AppSettings.self) private var settings
+    /// How many times larger than fitted the drawing is shown, and how far the page's corner lies outside the view.
+    @State private var zoom: CGFloat = 1
+    @State private var pan: CGPoint = .zero
+    @State private var fitRequest = 0
 
     var body: some View {
         // The page alone decides the size. Everything else is laid over it, so a photo of another
@@ -92,35 +97,28 @@ struct CanvasArea: View {
             .aspectRatio(editor.canvasSize.width / editor.canvasSize.height, contentMode: .fit)
             .overlay {
                 if let background = editor.currentBackground {
-                    Image(uiImage: background)
-                        .resizable()
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                    follow(Image(uiImage: background).resizable())
                 }
             }
             .overlay {
                 if let photo = editor.photoImage {
                     // A guide is a photo to draw over. It is shown faintly and stays out of the video.
-                    filling(photo).opacity(editor.currentFrame.photo == .guide ? 0.35 : 1)
+                    follow(filling(photo).opacity(editor.currentFrame.photo == .guide ? 0.35 : 1))
                 }
             }
             .overlay {
                 if showsFrameBefore, let before = editor.onionPhoto {
-                    filling(before).opacity(0.25)
+                    follow(filling(before).opacity(0.25))
                 }
             }
             .overlay {
                 if showsFrameBefore, let onion = editor.onionImage {
-                    Image(uiImage: onion)
-                        .resizable()
-                        .opacity(0.2)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                    follow(Image(uiImage: onion).resizable().opacity(0.2))
                 }
             }
             .overlay {
                 if let below = editor.layersBelow {
-                    layerPicture(below)
+                    follow(Image(uiImage: below).resizable())
                 }
             }
             .overlay {
@@ -132,29 +130,65 @@ struct CanvasArea: View {
                     pencilOnly: settings.pencilOnly,
                     tapToUndo: settings.tapToUndo,
                     onChange: { token, drawing in editor.drawingChanged(drawing, token: token) },
-                    onCanvas: { canvas, token in editor.canvasShows(canvas, token: token) }
+                    onCanvas: { canvas, token in editor.canvasShows(canvas, token: token) },
+                    fitRequest: fitRequest,
+                    onView: { zoom, pan in
+                        // The canvas reports on every step of a pinch. Only a real change redraws the layers.
+                        if abs(zoom - self.zoom) > 0.0005 || abs(pan.x - self.pan.x) > 0.25 || abs(pan.y - self.pan.y) > 0.25 {
+                            self.zoom = zoom
+                            self.pan = pan
+                        }
+                    }
                 )
             }
             .overlay {
                 if let above = editor.layersAbove {
-                    layerPicture(above)
+                    follow(Image(uiImage: above).resizable())
+                }
+            }
+            .overlay {
+                // The panel's cut-outs where they start, a little see-through: they lie over the drawing in the
+                // video, and what is drawn under one should still be seen here. They are placed in Staging.
+                if editor.editingBackground == nil, !editor.currentPanel.cutouts.isEmpty {
+                    follow(
+                        GeometryReader { geo in
+                            let scale = geo.size.width / editor.canvasSize.width
+                            ForEach(editor.currentPanel.cutouts) { cutout in
+                                if let image = editor.cutoutImages[cutout.id] {
+                                    Image(uiImage: image)
+                                        .resizable()
+                                        .scaleEffect(x: cutout.flipped ? -1 : 1, y: 1)
+                                        .frame(width: cutout.width * cutout.scale * scale, height: cutout.height * cutout.scale * scale)
+                                        .position(x: cutout.x * geo.size.width, y: cutout.y * geo.size.height)
+                                }
+                            }
+                        }
+                        .opacity(0.6)
+                    )
                 }
             }
             .overlay {
                 if let words = editor.bubbleOverlay {
                     // Shown so the drawing can leave room for them. They are placed and edited in Staging.
-                    Image(uiImage: words)
-                        .resizable()
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                    follow(Image(uiImage: words).resizable())
                 }
             }
             .overlay {
                 if editor.videoShape.cutsPicture {
-                    TallGuide(share: Double(editor.exportSize.width) / Double(editor.project.width))
+                    follow(TallGuide(share: Double(editor.exportSize.width) / Double(editor.project.width)))
                 }
             }
+            .clipped()
             .overlay(Rectangle().strokeBorder(Theme.lineStrong, lineWidth: 1))
+            .overlay(alignment: .topTrailing) {
+                if zoom > 1.01 {
+                    // The way back to the whole page. A double tap cannot be it: with a finger it would draw two dots.
+                    Button { fitRequest += 1 } label: { Text(verbatim: "\(Int((zoom * 100).rounded())) %   Show the whole page").fixedSize() }
+                        .buttonStyle(FlatButtonStyle(kind: .dark, height: 44, fontSize: 15))
+                        .padding(8)
+                        .accessibilityLabel("Show the whole page")
+                }
+            }
             .overlay {
                 if editor.referenceShown, let reference = editor.referenceImage {
                     ReferenceInset(image: reference, corner: editor.referenceCorner) {
@@ -165,17 +199,18 @@ struct CanvasArea: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// Moves and sizes a picture with the drawing when the page is zoomed. It never takes a touch from the canvas.
+    private func follow<V: View>(_ view: V) -> some View {
+        view
+            .scaleEffect(zoom, anchor: .topLeading)
+            .offset(x: -pan.x, y: -pan.y)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     /// A scene's background is always drawn against the scene's first panel, whatever was chosen for frames.
     private var showsFrameBefore: Bool {
         editor.onionShown || editor.editingBackground != nil
-    }
-
-    /// The frame's other layers. They are pictures here, so the pen, the eraser and Select only reach the open layer.
-    private func layerPicture(_ image: UIImage) -> some View {
-        Image(uiImage: image)
-            .resizable()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 
     /// A photo covering the page, cropped where its shape differs, as the video shows it.
@@ -243,12 +278,12 @@ struct MoreScreens: View {
 
     private var library: some View {
         Button("Stamps and history") { editor.openLibrary(from: origin) }
-            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
     }
 
     private var words: some View {
-        Button("Text and bubbles") { editor.tab = .staging }
-            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+        Button("Text and bubbles") { editor.openStaging() }
+            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
     }
 }
 
@@ -348,6 +383,7 @@ extension WorkLayout where Footer == EmptyView {
 struct VoiceControls: View {
     var editor: EditorModel
     var recordHeight: CGFloat = 96
+    @State private var confirmDelete = false
 
     private var recordLabel: String {
         if let count = editor.countdown {
@@ -368,9 +404,13 @@ struct VoiceControls: View {
             if editor.recorder.isRecording {
                 LevelMeter(level: editor.recorder.level)
                 if editor.recorder.reducingNoise {
-                    Text("Background noise is being reduced.")
-                        .font(.brand(12))
+                    Text("Background noise is being reduced. For the strongest setting, open the microphone modes and pick Voice Isolation.")
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
+                        .fixedSize(horizontal: false, vertical: true)
+                    // The system only offers its microphone modes while an app is listening with voice processing on.
+                    Button("Microphone modes") { AVCaptureDevice.showSystemUserInterface(.microphoneModes) }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                 }
             }
 
@@ -379,36 +419,40 @@ struct VoiceControls: View {
             }
 
             if let length = editor.currentPanel.voiceDuration {
+                // The length on a line of its own: beside two buttons of full height it broke in two.
+                Text("Recorded, \(TimeText.short(length))")
+                    .font(.brand(15, .semibold))
+                    .foregroundStyle(Theme.ink)
                 HStack(spacing: 8) {
-                    Text("Recorded, \(TimeText.short(length))")
-                        .font(.brand(13, .semibold))
-                        .foregroundStyle(Theme.ink)
-                    Spacer()
                     Button(editor.playback.isPlaying ? "Stop" : "Play") { editor.playVoice() }
-                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13))
-                    Button("Delete") { editor.deleteVoice() }
-                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
+                    Button("Delete") { confirmDelete = true }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
+                        .confirmationDialog("Delete this voice? It goes to the trash for 30 days.", isPresented: $confirmDelete, titleVisibility: .visible) {
+                            Button("Delete the voice", role: .destructive) { editor.deleteVoice() }
+                            Button("Keep it", role: .cancel) {}
+                        }
                 }
                 HStack(spacing: 8) {
                     Button("Trim silence") { editor.trimVoice() }
-                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     if editor.canUndoTrim {
                         Button("Undo trim") { editor.undoTrim() }
-                            .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     }
                 }
                 .disabled(editor.recorder.isRecording)
                 HStack(spacing: 8) {
                     Button { editor.shortenVoice(atStart: true) } label: { Text("Start: cut 0.1 s").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                         .accessibilityLabel("Cut a tenth of a second off the start of the take")
                     Button { editor.shortenVoice(atStart: false) } label: { Text("End: cut 0.1 s").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                         .accessibilityLabel("Cut a tenth of a second off the end of the take")
                 }
                 .disabled(editor.recorder.isRecording)
                 Button { editor.cutSheetShown = true } label: { Text("Cut a part out").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     .disabled(editor.recorder.isRecording)
             }
 
@@ -419,6 +463,34 @@ struct VoiceControls: View {
                         .buttonStyle(FlatButtonStyle(kind: editor.currentPanel.voiceEffect == effect ? .dark : .plain, fill: true))
                 }
             }
+            VoiceRoomControls(editor: editor)
+        }
+    }
+}
+
+/// Where the open panel's voice seems to be spoken, and whether its background noise is taken out.
+/// Both are added when the voice plays and in the video; the take itself stays as it was recorded.
+struct VoiceRoomControls: View {
+    var editor: EditorModel
+    var fontSize: CGFloat = 15
+
+    var body: some View {
+        // Nothing to put in a room until the panel has a voice.
+        if editor.currentPanel.voiceDuration != nil {
+            SectionLabel("Room")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                ForEach(VoiceRoom.allCases, id: \.self) { room in
+                    Button { editor.setRoom(room) } label: { Text(room.label).fixedSize() }
+                        .buttonStyle(FlatButtonStyle(kind: editor.currentPanel.voiceRoom == room ? .dark : .plain, height: 44, fontSize: fontSize, fill: true))
+                }
+            }
+            CheckBox(isOn: editor.currentPanel.voiceClean, label: "Take out background noise") {
+                editor.setVoiceClean(!editor.currentPanel.voiceClean)
+            }
+            Text("Takes out a steady sound behind the voice, such as a fan, hiss or a hum. Play the voice to hear it with and without.")
+                .font(.brand(14))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -443,7 +515,7 @@ struct VoiceCutSheet: View {
                 .font(.brand(22, .bold))
                 .foregroundStyle(Theme.ink)
             Text("The bars are the take from start to end, taller where it is louder. Drag the two markers around the part to take out, such as a cough or a false start. What is left is joined.")
-                .font(.brand(13))
+                .font(.brand(15))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -480,41 +552,41 @@ struct VoiceCutSheet: View {
             .accessibilityElement(children: .contain)
 
             Text(verbatim: summary)
-                .font(.brand(13, .semibold))
+                .font(.brand(15, .semibold))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 6) {
                 Button { from = max(0, from - 0.05) } label: { Text("Start earlier").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                 Button { from = min(from + 0.05, to - Self.least) } label: { Text("Start later").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                 Button { to = max(to - 0.05, from + Self.least) } label: { Text("End earlier").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                 Button { to = min(length, to + 0.05) } label: { Text("End later").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
             }
 
             HStack(spacing: 8) {
                 Button(editor.playback.isPlaying ? "Stop" : "Play the part") { editor.playVoicePart(from...to) }
-                    .buttonStyle(FlatButtonStyle(height: 52, fontSize: 15, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 52, fontSize: 16, fill: true))
                 Button("Cut it out") {
                     if editor.cutOutOfVoice(from...to) {
                         load()
                     }
                 }
-                .buttonStyle(FlatButtonStyle(kind: .accent, height: 52, fontSize: 15, fill: true))
+                .buttonStyle(FlatButtonStyle(kind: .accent, height: 52, fontSize: 16, fill: true))
             }
             if editor.canUndoTrim {
                 Button("Put the take back as it was recorded") {
                     editor.undoTrim()
                     load()
                 }
-                .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
             }
             if let message = editor.message {
                 Text(message)
-                    .font(.brand(13))
+                    .font(.brand(15))
                     .foregroundStyle(Theme.attention)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -608,12 +680,12 @@ struct PictureSheet: View {
                     .buttonStyle(FlatButtonStyle(kind: asReference ? .dark : .plain, fill: true))
             }
             Text(asReference ? "The picture sits in a corner of the page on every panel of this project, to look at while you draw. It is left out of the video. A tap on it moves it to another corner." : (use == .picture ? "The picture is part of the video. You can still draw on top of it." : "The picture shows faintly while you draw and is left out of the video."))
-                .font(.brand(13))
+                .font(.brand(15))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
 
             Button(cameraAvailable ? "Take photo" : "Take photo (this device has no camera)") { cameraShown = true }
-                .buttonStyle(FlatButtonStyle(kind: .accent, height: 64, fontSize: 17, fill: true))
+                .buttonStyle(FlatButtonStyle(kind: .accent, height: 64, fontSize: 18, fill: true))
                 .disabled(!cameraAvailable)
             Button {
                 lineUp = editor.pictureToLineUpWith()
@@ -621,7 +693,7 @@ struct PictureSheet: View {
             } label: {
                 Text(StopMotionCamera.isAvailable ? "Stop motion camera" : "Stop motion camera (this device has no camera)").fixedSize()
             }
-            .buttonStyle(FlatButtonStyle(height: 52, fontSize: 15, fill: true))
+            .buttonStyle(FlatButtonStyle(height: 52, fontSize: 16, fill: true))
             // Its photos are frames of the video. A guide or a reference is one picture, taken with Take photo.
             .disabled(!StopMotionCamera.isAvailable || asReference || use != .picture)
             .fullScreenCover(isPresented: $stopMotionShown) {
@@ -638,7 +710,7 @@ struct PictureSheet: View {
             PhotosPicker(selection: $item, matching: .images) {
                 Text(loading ? "Loading the picture" : "Choose a photo or screenshot")
             }
-            .buttonStyle(FlatButtonStyle(height: 52, fontSize: 15, fill: true))
+            .buttonStyle(FlatButtonStyle(height: 52, fontSize: 16, fill: true))
             .disabled(loading)
             HStack(spacing: 8) {
                 Button {
@@ -649,10 +721,10 @@ struct PictureSheet: View {
                         problem = "There is no picture on the clipboard. Copy one first, in Photos, Safari or Files."
                     }
                 } label: { Text("Paste a picture").fixedSize() }
-                .buttonStyle(FlatButtonStyle(height: 48, fontSize: 14, fill: true))
+                .buttonStyle(FlatButtonStyle(height: 48, fontSize: 15, fill: true))
                 .keyboardShortcut("v", modifiers: .command)
                 Button { pickingFile = true } label: { Text(loading ? "Reading the file" : "Choose a file: picture, GIF or video").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(height: 48, fontSize: 14, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 48, fontSize: 15, fill: true))
                     .disabled(loading)
             }
             .fileImporter(isPresented: $pickingFile, allowedContentTypes: FrameImport.pickerTypes) { result in
@@ -661,12 +733,12 @@ struct PictureSheet: View {
             }
 
             Text("A picture goes on the open frame when that frame is empty. Otherwise it goes on a new frame after it, so one photo after another makes stop motion. The stop motion camera stays open between photos and shows the last frame faintly over the live picture, so the next photo can be lined up with it. Keep the iPad still between photos: a stand, or leaned against books.")
-                .font(.brand(13))
+                .font(.brand(15))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
             if let problem {
                 Text(problem)
-                    .font(.brand(13))
+                    .font(.brand(15))
                     .foregroundStyle(Theme.attention)
             }
             Spacer(minLength: 0)

@@ -42,7 +42,9 @@ DRAW
 
 VOICES AND SOUND
 - One voice per panel, or one take for a whole scene, split at the pauses
-- High and low voice effects, noise reduction, a count before recording
+- High and low voice effects, a count before recording
+- Noise reduction while recording, and a filter that takes steady noise out of a take afterwards
+- Rooms for a voice: hallway, empty factory, old mall, tiled room
 - Trim the silence off a take, or cut a cough out of its middle
 - Sound effects, music that gets quieter under voices
 - Voice to text on the iPad, to fill in each panel's line
@@ -66,6 +68,8 @@ FINISH
 - MP4 video, also as a tall 9:16 cut for phones
 - Animated GIF, a picture of a panel, a subtitles file
 - Post to YouTube, Discord and Bluesky, or share to any other app
+- A video made to fit each place: picture size, quality and file size, with 8 MB for Discord to start
+- Exports go to any folder in Files that you choose
 - Back up a project or keep everything the same on two iPads through a folder in iCloud Drive
 
 No account. No ads. Nothing is collected. Your projects are plain files in the Files app.
@@ -80,7 +84,7 @@ storyboard,comic,animation,stop motion,cartoon,voice,flipbook,drawing,panels,spe
 ## What's new (for an update)
 
 ```
-Thought, shout and whisper bubbles, narration boxes and a choice of typefaces. Bubbles tilt, flip and resize. Layers on a frame. A stop motion camera that shows the last frame over the live picture. A background for a whole scene. A cut-out can talk: it switches to a second picture while the voice is loud. Cut a part out of a voice take. Square and tall shorts with a headline and one word at a time under the picture. Close-ups and zooms to a spot you choose. Fades. Black pages for text screens. Pictures, GIFs and videos from files. A storyboard sheet as a PDF.
+A notice when an export is done, with where the file is and buttons to share it or save a copy elsewhere. Exports can go to a folder you choose, such as iCloud Drive. A video made to fit each place: picture size, quality and file size, with 8 MB for Discord to start. Noise reduction is on from the start, and "Take out background noise" cleans a take you already have. Rooms for a voice: hallway, empty factory, old mall, tiled room. The Mix tab is now called "Play and mix".
 ```
 
 ## Other fields

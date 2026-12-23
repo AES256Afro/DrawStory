@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0AC0643EB1DBF1D9D016EE7C /* ExportPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1CDFCBF46EA4D1E1A75C97 /* ExportPlace.swift */; };
 		0F76ADE43E081D786ADDC5AD /* QuickView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BDDBF4F56775D430ABB41BE /* QuickView.swift */; };
 		1C82C1C0A67306B3C0004DA7 /* ProjectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38EF9AD34285DE9B3D13771B /* ProjectView.swift */; };
 		1ECB542F09FBDE58E22D03E7 /* FrameImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9B869587D62BC1569508A66 /* FrameImport.swift */; };
@@ -59,6 +60,7 @@
 		92649CAD190FA9B4512D631E /* StoryboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryboardView.swift; sourceTree = "<group>"; };
 		9BDDBF4F56775D430ABB41BE /* QuickView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickView.swift; sourceTree = "<group>"; };
 		9C540544D740B2F110FA3606 /* SpaceGrotesk.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = SpaceGrotesk.ttf; sourceTree = "<group>"; };
+		AF1CDFCBF46EA4D1E1A75C97 /* ExportPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportPlace.swift; sourceTree = "<group>"; };
 		B19F25D8538094C103B6345E /* DrawView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawView.swift; sourceTree = "<group>"; };
 		C2E3813EF2FD812A58520AA7 /* DrawStoryApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawStoryApp.swift; sourceTree = "<group>"; };
 		C67CFAF5EDE8BCB2C300DEE5 /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
@@ -110,6 +112,7 @@
 				C2E3813EF2FD812A58520AA7 /* DrawStoryApp.swift */,
 				B19F25D8538094C103B6345E /* DrawView.swift */,
 				391400C6A0B65EAAB34530EA /* EditorModel.swift */,
+				AF1CDFCBF46EA4D1E1A75C97 /* ExportPlace.swift */,
 				727612B01C27B45575B291FB /* ExportView.swift */,
 				E9C7450F6D31245F3D56DE5F /* ExportViews.swift */,
 				D9B869587D62BC1569508A66 /* FrameImport.swift */,
@@ -245,6 +248,7 @@
 				410EBE314DAC40FA0C13DB18 /* DrawView.swift in Sources */,
 				BF920057DFC77AEEF5F09C6F /* DrawingViews.swift in Sources */,
 				84FD0EDB628B94163C943936 /* EditorModel.swift in Sources */,
+				0AC0643EB1DBF1D9D016EE7C /* ExportPlace.swift in Sources */,
 				C22BE240C5CAF566F867260A /* ExportView.swift in Sources */,
 				92FFC75E7AD57A5C0F684952 /* ExportViews.swift in Sources */,
 				1ECB542F09FBDE58E22D03E7 /* FrameImport.swift in Sources */,
@@ -273,7 +277,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 10;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = DrawStory;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -289,7 +293,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.8.0;
+				MARKETING_VERSION = 0.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.drawstory.app;
 				PRODUCT_NAME = DrawStory;
 				SDKROOT = iphoneos;
@@ -424,7 +428,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 10;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = DrawStory;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -440,7 +444,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.8.0;
+				MARKETING_VERSION = 0.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.drawstory.app;
 				PRODUCT_NAME = DrawStory;
 				SDKROOT = iphoneos;

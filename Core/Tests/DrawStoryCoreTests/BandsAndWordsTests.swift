@@ -517,7 +517,7 @@ final class BandsAndWordsTests: XCTestCase {
     // MARK: The shape kept with the project
 
     func testShapeIsKeptWithTheProjectAndEarlierFilesStillRead() throws {
-        XCTAssertEqual(StoryProject.currentFormat, 6)
+        XCTAssertGreaterThanOrEqual(StoryProject.currentFormat, 6)
         XCTAssertEqual(StoryProject(title: "New").shape, .asDrawn)
         for shape in VideoShape.allCases {
             var project = StoryProject(title: shape.label)

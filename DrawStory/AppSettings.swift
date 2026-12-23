@@ -23,7 +23,7 @@ final class AppSettings {
         pencilOnly = defaults.bool(forKey: "settings.pencilOnly")
         tapToUndo = defaults.object(forKey: "settings.tapToUndo") as? Bool ?? true
         countIn = defaults.bool(forKey: "settings.countIn")
-        reduceNoise = defaults.bool(forKey: "settings.reduceNoise")
+        reduceNoise = AppSettings.reduceNoiseIsOn
     }
 
     func setLeftHanded(_ on: Bool) {
@@ -44,6 +44,11 @@ final class AppSettings {
     func setCountIn(_ on: Bool) {
         countIn = on
         UserDefaults.standard.set(on, forKey: "settings.countIn")
+    }
+
+    /// On until it is turned off: a voice recorded in a room with a fan or a street outside needs it more often than not.
+    static var reduceNoiseIsOn: Bool {
+        UserDefaults.standard.object(forKey: "settings.reduceNoise") as? Bool ?? true
     }
 
     func setReduceNoise(_ on: Bool) {

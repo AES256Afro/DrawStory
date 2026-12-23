@@ -6,6 +6,7 @@ import UIKit
 struct ProjectView: View {
     @Environment(AppModel.self) private var app
     var editor: EditorModel
+    @State private var settingsShown = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,6 +39,9 @@ struct ProjectView: View {
         .sheet(isPresented: Binding(get: { editor.cutSheetShown }, set: { editor.cutSheetShown = $0 })) {
             VoiceCutSheet(editor: editor)
         }
+        .sheet(isPresented: $settingsShown) {
+            SettingsSheet()
+        }
         .alert("DrawStory", isPresented: Binding(get: { editor.message != nil }, set: { if !$0 { editor.message = nil } })) {
             Button("OK") {}
         } message: {
@@ -48,9 +52,9 @@ struct ProjectView: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             Button("Projects") { app.closeEditor() }
-                .buttonStyle(FlatButtonStyle(height: 36))
+                .buttonStyle(FlatButtonStyle(height: 44))
             TextField("Title", text: Binding(get: { editor.project.title }, set: { editor.setTitle($0) }))
-                .font(.brand(16, .semibold))
+                .font(.brand(17, .semibold))
                 .foregroundStyle(Theme.ink)
                 .textFieldStyle(.plain)
                 .frame(minWidth: 60, maxWidth: 260)
@@ -60,7 +64,7 @@ struct ProjectView: View {
                 ForEach(AppTab.bar, id: \.self) { tab in
                     Button { choose(tab) } label: {
                         Text(tab.rawValue)
-                            .font(.brand(15, .semibold))
+                            .font(.brand(16, .semibold))
                             .foregroundStyle(editor.barTab == tab ? Theme.ink : Theme.mute)
                             .lineLimit(1)
                             .fixedSize()
@@ -79,12 +83,15 @@ struct ProjectView: View {
             // Shown whole or not at all: with five tabs an upright iPad has no room for it.
             ViewThatFits(in: .horizontal) {
                 Text(summary)
-                    .font(.brand(13))
+                    .font(.brand(15))
                     .foregroundStyle(Theme.mute)
                     .fixedSize()
                 Color.clear.frame(width: 0, height: 0)
             }
             .layoutPriority(-1)
+            // Here and not only on the Start screen: the drawing hand or the noise setting is wanted mid-work.
+            Button { settingsShown = true } label: { Text("Settings").fixedSize() }
+                .buttonStyle(FlatButtonStyle(height: 44))
         }
         .padding(.horizontal, 16)
         .frame(height: 52)
@@ -109,16 +116,16 @@ struct MicrophoneHelp: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Microphone access is off for DrawStory.")
-                .font(.brand(13))
+                .font(.brand(15))
                 .foregroundStyle(Theme.attention)
             if let settings = URL(string: UIApplication.openSettingsURLString) {
                 Link("Open Settings, then turn on Microphone", destination: settings)
-                    .font(.brand(14, .semibold))
+                    .font(.brand(16, .semibold))
                     .frame(minHeight: 44, alignment: .leading)
             }
             // Settings does not always open on the app's own page.
             Text("If Settings opens somewhere else: Apps, DrawStory, Microphone.")
-                .font(.brand(13))
+                .font(.brand(15))
                 .foregroundStyle(Theme.mute)
         }
     }
@@ -148,7 +155,7 @@ struct CheckBox: View {
                         }
                     }
                 Text(label)
-                    .font(.brand(14, .semibold))
+                    .font(.brand(16, .semibold))
                     .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.leading)
             }
@@ -166,12 +173,38 @@ extension View {
     /// A bordered text box in the app's flat style.
     func fieldBox() -> some View {
         self
-            .font(.brand(14))
+            .font(.brand(16))
             .foregroundStyle(Theme.ink)
             .textFieldStyle(.plain)
             .padding(.horizontal, 10)
             .frame(minHeight: 40)
             .background(Color.white)
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.lineStrong, lineWidth: 1))
+    }
+}
+
+/// The drawing and recording settings, opened from inside a project.
+struct SettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Settings")
+                .font(.brand(22, .bold))
+                .foregroundStyle(Theme.ink)
+            ScrollView {
+                WorkSettings()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Text("These apply to every project on this iPad. Backups and sync are on the Start screen.")
+                .font(.brand(15))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Done") { dismiss() }
+                .buttonStyle(FlatButtonStyle(kind: .accent, height: 48, fill: true))
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.white)
     }
 }

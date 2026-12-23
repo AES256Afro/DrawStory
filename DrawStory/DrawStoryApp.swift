@@ -18,6 +18,8 @@ struct DrawStoryApp: App {
                 .environment(accounts)
                 .environment(settings)
                 .environment(model.library)
+                .environment(model.exportPlace)
+                .environment(model.exportChoices)
                 .preferredColorScheme(.light)
         }
         .onChange(of: scenePhase) { _, phase in
@@ -33,6 +35,7 @@ struct DrawStoryApp: App {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         @Bindable var model = model
@@ -44,6 +47,8 @@ struct RootView: View {
                 StartView()
             }
         }
+        // A type size is worked out when a view is made, so a new text size setting makes the screens anew.
+        .id(textSize)
         .background(Theme.ground.ignoresSafeArea())
         .alert("DrawStory", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK") {}

@@ -59,8 +59,8 @@ struct DrawView: View {
                                     }
                                 }
                                 .frame(width: 120, height: 67.5)
-                                Text("\(index + 1) · held \(frame.hold)" + (index < editor.currentPanel.loopStart && editor.currentPanel.frames.count > 1 ? " · once" : ""))
-                                    .font(.brand(12))
+                                Text(verbatim: (editor.currentPanel.frames.count == 1 ? "\(index + 1)" : "\(index + 1) · \(String(format: "%.2f", Double(frame.hold) / Double(editor.project.framesPerSecond))) s") + (index < editor.currentPanel.loopStart && editor.currentPanel.frames.count > 1 ? " · once" : ""))
+                                    .font(.brand(14))
                                     .foregroundStyle(Theme.ink)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 4)
@@ -96,31 +96,31 @@ struct DrawView: View {
                     .buttonStyle(FlatButtonStyle(fill: true))
             }
             HStack(spacing: 6) {
-                Button("Held shorter") { editor.changeHold(by: -1) }
-                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                Button("Show shorter") { editor.changeHold(by: -1) }
+                    .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     .disabled(frame.hold <= 1)
-                Button("Held longer") { editor.changeHold(by: 1) }
-                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                Button("Show longer") { editor.changeHold(by: 1) }
+                    .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     .disabled(frame.hold >= EditorModel.maxHold)
             }
             if frames.count > 1 {
                 HStack(spacing: 6) {
                     Button { editor.moveFrame(by: -1) } label: { Text("Move earlier").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(editor.selectedFrame == 0)
                         .accessibilityLabel("Move this frame earlier")
                     Button { editor.moveFrame(by: 1) } label: { Text("Move later").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(editor.selectedFrame >= frames.count - 1)
                         .accessibilityLabel("Move this frame later")
                 }
             }
             Text(timing(frame: frame, count: frames.count))
-                .font(.brand(13))
+                .font(.brand(15))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
             Button { editor.toggleOnion() } label: { Text(editor.onionShown ? "Hide the frame before" : "Show the frame before faintly").fixedSize() }
-                .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
 
             layerControls
 
@@ -129,14 +129,14 @@ struct DrawView: View {
                 SectionLabel("Loop")
                 HStack(spacing: 6) {
                     Button { editor.setLoopStart(editor.selectedFrame) } label: { Text("Loop from this frame").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(kind: loop == editor.selectedFrame && loop > 0 ? .dark : .plain, fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(kind: loop == editor.selectedFrame && loop > 0 ? .dark : .plain, fontSize: 15, fill: true))
                         .disabled(editor.selectedFrame == 0)
                     Button { editor.setLoopStart(0) } label: { Text("All loop").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(kind: loop == 0 ? .dark : .plain, fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(kind: loop == 0 ? .dark : .plain, fontSize: 15, fill: true))
                         .accessibilityLabel("All frames loop")
                 }
                 Text(loop == 0 ? "All \(frames.count) frames repeat while the panel lasts." : "\(loop == 1 ? "Frame 1 plays" : "Frames 1 to \(loop) play") once, then \(loop == frames.count - 1 ? "frame \(loop + 1) stays" : "frames \(loop + 1) to \(frames.count) repeat").")
-                    .font(.brand(12))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -145,20 +145,20 @@ struct DrawView: View {
             if editor.referenceImage != nil {
                 HStack(spacing: 6) {
                     Button { editor.referenceShown.toggle() } label: { Text(editor.referenceShown ? "Hide reference" : "Show reference").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     Button { editor.removeReference() } label: { Text("Remove it").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .accessibilityLabel("Remove the reference picture")
                 }
             }
             if frame.photo != nil {
                 HStack(spacing: 6) {
                     Button { editor.setPhotoUse(.picture) } label: { Text("The frame").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(kind: frame.photo == .picture ? .dark : .plain, fontSize: 12, fill: true))
+                        .buttonStyle(FlatButtonStyle(kind: frame.photo == .picture ? .dark : .plain, fontSize: 14, fill: true))
                     Button { editor.setPhotoUse(.guide) } label: { Text("A guide").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(kind: frame.photo == .guide ? .dark : .plain, fontSize: 12, fill: true))
+                        .buttonStyle(FlatButtonStyle(kind: frame.photo == .guide ? .dark : .plain, fontSize: 14, fill: true))
                     Button { editor.removePicture() } label: { Text("Remove").fixedSize() }
-                        .buttonStyle(FlatButtonStyle(fontSize: 12, fill: true))
+                        .buttonStyle(FlatButtonStyle(fontSize: 14, fill: true))
                 }
             }
             Button(frame.photo == nil ? "Add a photo or picture" : "Add another as the next frame") { pictureShown = true }
@@ -177,7 +177,7 @@ struct DrawView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button(editor.currentPanel.frames.count > 1 ? "Delete frame" : "Empty frame") { confirmDelete = true }
-                .buttonStyle(FlatButtonStyle(height: 48, fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(height: 48, fontSize: 15, fill: true))
             Button(makingPreview ? "Preparing" : "Play panel") { play() }
                 .buttonStyle(FlatButtonStyle(kind: .dark, height: 48, fill: true))
                 .disabled(makingPreview)
@@ -198,44 +198,44 @@ struct DrawView: View {
                         Text(index == editor.activeLayer ? "Layer \(index + 1), drawing here" : (layer.hidden ? "Layer \(index + 1), hidden" : "Layer \(index + 1)"))
                             .fixedSize()
                     }
-                    .buttonStyle(FlatButtonStyle(kind: index == editor.activeLayer ? .dark : .plain, height: 36, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(kind: index == editor.activeLayer ? .dark : .plain, height: 44, fontSize: 15, fill: true))
                     if index != editor.activeLayer {
                         Button(layer.hidden ? "Show" : "Hide") { editor.setLayerHidden(index, !layer.hidden) }
-                            .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13))
+                            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
                             .accessibilityLabel(layer.hidden ? "Show layer \(index + 1)" : "Hide layer \(index + 1)")
                     }
                 }
             }
             HStack(spacing: 6) {
                 Button("Up") { editor.moveLayer(by: 1) }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     .disabled(editor.activeLayer >= layers.count - 1)
                     .accessibilityLabel("Move this layer up")
                 Button("Down") { editor.moveLayer(by: -1) }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     .disabled(editor.activeLayer == 0)
                     .accessibilityLabel("Move this layer down")
                 Button { editor.mergeLayerDown() } label: { Text("Merge down").fixedSize() }
-                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     .disabled(editor.activeLayer == 0)
                     .accessibilityLabel("Merge this layer into the one under it")
             }
         }
         HStack(spacing: 6) {
             Button { editor.addLayer() } label: { Text(layers.count == 1 ? "Add a layer" : "Add layer").fixedSize() }
-                .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                 .disabled(!editor.canAddLayer)
             Button { editor.duplicateLayer() } label: { Text(layers.count == 1 ? "Copy as a layer" : "Copy layer").fixedSize() }
-                .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                 .disabled(!editor.canAddLayer)
                 .accessibilityLabel("Copy this layer as a new layer")
         }
         if layers.count > 1 {
             Button { confirmDeleteLayer = true } label: { Text("Delete layer").fixedSize() }
-                .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
         }
         Text(layers.count == 1 ? "A layer is a sheet of its own on this frame, such as rough lines under clean ones, or color under ink. \"Copy as a layer\" puts the same drawing on a new sheet to change, and hides the first so it stays as it was. Up to \(FrameLayers.most)." : "The pen, the eraser and Select only touch the layer you are drawing on. A hidden layer stays out of the video. A copied layer hides the one it came from. Undo starts again when you change layers.")
-            .font(.brand(12))
+            .font(.brand(14))
             .foregroundStyle(Theme.mute)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -243,11 +243,10 @@ struct DrawView: View {
     private func timing(frame: PanelFrame, count: Int) -> String {
         let rate = editor.project.framesPerSecond
         let seconds = String(format: "%.2f", Double(frame.hold) / Double(rate))
-        let held = "Held for \(frame.hold) of \(rate) steps a second (\(seconds) s)."
         if count == 1 {
-            return held + " With one frame the panel is a still: it lasts as long as its voice, or 2 seconds."
+            return "This panel has one frame, so it is a still: it shows for as long as its voice, or 2 seconds."
         }
-        return held + " The \(count) frames play in order for as long as the panel lasts (\(TimeText.short(editor.project.duration(of: editor.currentPanel)))). Loop says which of them repeat."
+        return "This frame shows for \(seconds) s (\(frame.hold) of the project's \(rate) steps a second). The \(count) frames play in order for as long as the panel lasts (\(TimeText.short(editor.project.duration(of: editor.currentPanel)))). Loop says which of them repeat."
     }
 
     private func play() {
@@ -285,19 +284,19 @@ struct BackgroundView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionLabel("Scene background")
                 Text(verbatim: "Background of \"\(sceneTitle)\"")
-                    .font(.brand(17, .bold))
+                    .font(.brand(18, .bold))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("What you draw here shows under every panel of this scene, in the app and in the video. Draw the place once; each panel then only needs what changes. The scene's first panel shows faintly, so the background can be drawn to fit it.")
-                    .font(.brand(13))
+                    .font(.brand(15))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Clear the background") { confirmClear = true }
-                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                    .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                 Spacer(minLength: 0)
                 // Leaving this screen is what saves the background and puts the panel's frame back on the canvas.
                 Button("Done") { editor.tab = .storyboard }
-                    .buttonStyle(FlatButtonStyle(kind: .dark, height: 64, fontSize: 17, fill: true))
+                    .buttonStyle(FlatButtonStyle(kind: .dark, height: 64, fontSize: 18, fill: true))
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

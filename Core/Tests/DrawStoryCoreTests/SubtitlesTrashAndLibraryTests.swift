@@ -168,6 +168,53 @@ final class SubtitlesTrashAndLibraryTests: XCTestCase {
         XCTAssertTrue(store.trash(project: project.id).isEmpty)
     }
 
+    func testTrashingAVoiceTakesOnlyTheTakeAndRestoringPutsItBack() throws {
+        let project = try filledProject(title: "Hill")
+        let panel = project.panels[0]
+        let home = store.directory(for: project.id)
+        let before = try contents(of: home)
+        let take = "panels/\(panel.id.uuidString).m4a"
+        XCTAssertNotNil(before[take], "the panel has a voice take to start with")
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let entry = try store.moveToTrash(voiceOf: panel.id, duration: 2.5, index: 0, label: "Panel 1.1, voice", project: project.id, date: date)
+        XCTAssertEqual(entry, TrashEntry(id: entry.id, date: date, kind: .voice, label: "Panel 1.1, voice", index: 0, panelID: panel.id, voiceDuration: 2.5), "the entry names the panel and the take's length, and holds no panel and no frame")
+        XCTAssertEqual(Set(try placed(project.id).keys), Set(before.keys).subtracting([take]), "everything but the take stays in place")
+        XCTAssertEqual(try files(of: entry, project: project.id), [take: try XCTUnwrap(before[take])], "the take is in the trash under the path it had, byte for byte")
+        XCTAssertEqual(store.trash(project: project.id), [entry], "and the entry reads back as it was written")
+
+        try store.restoreFiles(of: entry, project: project.id)
+        XCTAssertEqual(try contents(of: home), before, "the take is back and the trash is empty")
+    }
+
+    func testATakeRecordedSinceIsKeptWhenAnOlderOneIsPutBack() throws {
+        // What the app does when a panel got a new take after its old one was deleted: the new one goes to the
+        // trash first, so putting the old one back loses neither.
+        let project = try filledProject(title: "Hill")
+        let panel = project.panels[0]
+        let file = store.voiceURL(project: project.id, panel: panel.id)
+        let old = try Data(contentsOf: file)
+        let first = try store.moveToTrash(voiceOf: panel.id, duration: 2, index: 0, label: "Panel 1.1, voice", project: project.id, date: Date(timeIntervalSince1970: 1_800_000_000))
+        let newer = Data("a newer take".utf8)
+        try newer.write(to: file)
+
+        let second = try store.moveToTrash(voiceOf: panel.id, duration: 1, index: 0, label: "Panel 1.1, voice, as it was before putting one back", project: project.id, date: Date(timeIntervalSince1970: 1_800_000_100))
+        try store.restoreFiles(of: first, project: project.id)
+        XCTAssertEqual(try Data(contentsOf: file), old, "the older take is the panel's voice again")
+        XCTAssertEqual(store.trash(project: project.id), [second], "and the newer one waits in the trash")
+        XCTAssertEqual(try files(of: second, project: project.id).values.first, newer)
+    }
+
+    func testAVoiceEntryWithoutItsLengthStillReads() throws {
+        let id = UUID()
+        let panel = UUID()
+        let json = "{\"id\":\"\(id.uuidString)\",\"date\":0,\"kind\":\"voice\",\"label\":\"Panel 2.1, voice\",\"index\":3,\"panelID\":\"\(panel.uuidString)\"}"
+        let entry = try JSONDecoder().decode(TrashEntry.self, from: Data(json.utf8))
+        XCTAssertEqual(entry.kind, .voice)
+        XCTAssertEqual(entry.panelID, panel)
+        XCTAssertNil(entry.voiceDuration)
+    }
+
     func testAFailedMoveToTheTrashPutsEverythingBack() throws {
         let project = try filledProject(title: "Hill")
         let home = store.directory(for: project.id)

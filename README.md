@@ -4,34 +4,38 @@ iPad app for making short drawn stories: draw a panel, record a voice for it, go
 
 A story here is a run of shots, as in a comic. Each panel is its own picture: a wide scene, a close-up of a face, two people talking, a screen with nothing but words. Nothing has to move and nothing needs a speech bubble. A panel can be a drawing, a picture with a drawing on top, or a few frames that change. The video can be the picture alone, or a square or tall short with the picture in the middle, a headline above it and the spoken line under it one word at a time.
 
-Version 0.8.0 has five tabs: Quick, Storyboard, Draw, Mix and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Mix and Storyboard.
+Version 0.9.0 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
 
 ## Screenshots
 
-Taken in the iPad Pro 11-inch simulator with a four-panel sample project. The sample's voices and sounds are recordings of a silent room. The pictures of the text screen, the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project.
+Taken in the iPad Pro 11-inch simulator with a four-panel sample project. The sample's voices and sounds are recordings of a silent room. The pictures of the text screen, the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The nine pictures of whole screens (Start, Quick, Storyboard, Draw, "Play and mix", Staging, Library, Export and the export notice) are from 0.9.0. The pictures of single features further down (the short, the text screen, the fade, the close-up, the brushes, the layers, the storyboard sheet, sync) are from 0.8.0 or earlier, with smaller type and the fourth tab still called Mix.
 
 | | |
 |---|---|
 | ![Start screen with four templates, the project list and settings](docs/screenshots/start.png)<br>Start: templates, projects, settings, backups | ![Quick screen with a drawing, the row of brushes, the panel strip and the Record voice button](docs/screenshots/quick.png)<br>Quick: draw a panel with seven brushes, record its voice, next panel |
 | ![Storyboard screen with four panel cards showing a narration box, a thought bubble, a shout and a speech bubble](docs/screenshots/storyboard.png)<br>Storyboard: scenes, panel text, a voice per panel, drag to reorder, a background per scene | ![Draw screen with a strip of three frames, the layers and the loop control](docs/screenshots/draw.png)<br>Draw: several frames in one panel, layers on a frame, and which frames loop |
-| ![Mix screen with tracks for panels, voices, sounds and music](docs/screenshots/mix.png)<br>Mix: sounds, music, pan, zoom and close-up | ![Staging screen with a tilted shout bubble, the buttons to paste or pick a picture, and the controls for a bubble's kind, colors and tilt](docs/screenshots/staging.png)<br>Staging: pictures and stamps as movable pieces, and bubbles in six kinds with colors, tilt and a choice of typefaces |
+| ![Play and mix screen with tracks for panels, voices, sounds and music](docs/screenshots/mix.png)<br>Play and mix: sounds, music, pan, zoom and close-up | ![Staging screen with a tilted shout bubble, the buttons to paste or pick a picture, and the controls for a bubble's kind, colors and tilt](docs/screenshots/staging.png)<br>Staging: pictures and stamps as movable pieces, and bubbles in six kinds with colors, tilt and a choice of typefaces |
 | ![Library screen with two stamps, one sound, earlier versions of a frame and the trash](docs/screenshots/library.png)<br>Library: stamps, sounds, earlier versions of a frame, the trash | ![Export screen with the destinations, the five shapes of the video with Square with bands chosen, a headline and the caption choices](docs/screenshots/export.png)<br>Export: Files, YouTube, Discord, Bluesky, the video's shape, a headline, captions, GIF, picture, subtitles, storyboard sheet |
+
+The notice that comes up when an export is done, over the Export screen with the folder choice and the saved video's size, quality and file size on the right.
+
+![A notice titled The video is saved, with the file's name, picture size, file size and folder, and the buttons Share to another app, Save a copy in another folder and Done](docs/screenshots/export-notice.png)
 
 A frame of the sample exported as a square short ("Square, with bands"): the headline stays on top, the picture is in the middle, and the panel's line shows one word at a time underneath.
 
 ![A square video frame: a headline in white capitals on a black band, a drawing of a kid flying a kite in the middle, and the single word PERFECT in white capitals on a black band below](docs/screenshots/short.png)
 
-A text screen in a square short with bands: a panel with a black page, white words from Staging and a line in white ink. Under it, the Mix screen of that panel with "Fade out to black at the end" ticked.
+A text screen in a square short with bands: a panel with a black page, white words from Staging and a line in white ink. Under it, the Play and mix screen of that panel with "Fade out to black at the end" ticked.
 
 ![A black square video frame: the headline in white capitals on top, the words Three hours later in white in the middle and a white wavy line under them](docs/screenshots/textscreen.png)
 
-![Mix screen: a black panel picture with white words, and in the side column the pan, zoom and close-up choices and two fade checkboxes, the second ticked](docs/screenshots/fade.png)
+![Play and mix screen: a black panel picture with white words, and in the side column the pan, zoom and close-up choices and two fade checkboxes, the second ticked](docs/screenshots/fade.png)
 
-A wide panel and a copy of it set to "Close-up": panel 1.4 is the same drawing, shown from close. Below it, the Mix screen where the close part is placed: here a zoom that ends on the kid (the dashed frame).
+A wide panel and a copy of it set to "Close-up": panel 1.4 is the same drawing, shown from close. Below it, the Play and mix screen where the close part is placed: here a zoom that ends on the kid (the dashed frame).
 
 ![Storyboard with five panel cards; the fourth shows the kid of the third panel from close](docs/screenshots/shots.png)
 
-![Mix screen: the panel's picture with a solid frame around the whole of it marked Start and a dashed frame around the kid marked End, and buttons Closer, Wider, Left, Right, Up and Down](docs/screenshots/zoom.png)
+![Play and mix screen: the panel's picture with a solid frame around the whole of it marked Start and a dashed frame around the kid marked End, and buttons Closer, Wider, Left, Right, Up and Down](docs/screenshots/zoom.png)
 
 The seven brushes, one stroke each, from the top: pen, pencil, marker, crayon, watercolor, fountain pen, fine line.
 
@@ -49,12 +53,14 @@ The sample project as the app's own GIF export wrote it (480 pixels wide, no sou
 
 ![The sample project as an animated GIF: a kid flies a kite on a hill, the wind picks up, the kite carries the kid away, with a yellow narration box, a thought bubble, a tilted shout and a speech bubble](docs/screenshots/kite-day.gif)
 
-## What 0.8.0 does
+## What 0.9.0 does
 
 Start:
 
 - Four templates for a new project: Blank (one wide panel), Four-panel gag, 15-second short (1080 x 1920, five panels of 3 seconds), Stop motion (8 steps a second). A template sets the shape, the number of panels and the timing; all of it can be changed afterwards.
-- Settings for every project on the iPad: drawing hand (left-handed puts the controls on the left of Quick, Draw, Mix and Staging), two-finger tap to undo and three-finger tap to redo, "Only the Apple Pencil draws", a count of 3, 2, 1 before a voice recording, and noise reduction for voices.
+- Settings for every project on the iPad: drawing hand (left-handed puts the controls on the left of Quick, Draw, "Play and mix" and Staging), two-finger tap to undo and three-finger tap to redo, "Only the Apple Pencil draws", a count of 3, 2, 1 before a voice recording, and noise reduction for voices.
+- The same settings open from the Settings button in a project's top bar, so the drawing hand or the noise setting can be changed without leaving the project.
+- Type and buttons: notes are 14 points, labels and buttons 15 to 16, and every button is at least 44 points high. Type follows the iPad's text size setting up to 1.2 times its set size; past that the fixed columns would break. A button label a few points too wide gets a little smaller before it is cut off.
 - Sync: pick one folder in the Files app and the app keeps the projects and the library on the iPad and in that folder the same. See [Sync](#sync).
 - Backups: "Back up" on a project copies its whole folder to a place picked in the Files app (iCloud Drive, another app's storage such as Google Drive when that app offers folders there, a server added in Files). "Open a backup" brings such a folder back as a project and never replaces one that is already there. A backup is plain files, readable without the app, and it carries the project's trash. "Back up the library" does the same for the stamps and sounds shared by all projects; opening that folder adds the stamps and sounds that are not on the iPad yet.
 
@@ -64,7 +70,9 @@ Quick:
 - Select: circle some strokes, then drag them. This is how a placed stamp is moved.
 - Next panel, select from the strip, copy the previous panel's drawing, delete. The frame before shows faintly under the one being drawn.
 - One voice take per panel, recorded with the microphone. A bar shows how loud the microphone is while it records. With the count on, the button counts 3, 2, 1 first; a tap during the count calls it off.
-- Noise reduction (a setting, off at the start) records voices through the system's voice processing, which takes out steady noise such as a fan, and echo. Sound effects in Mix are always recorded as they are.
+- Noise reduction (a setting, on at the start since 0.9.0) records voices through the system's voice processing, which takes out steady noise such as a fan, and echo. While a take is recorded this way, "Microphone modes" opens the iPad's own choice of microphone mode; Voice Isolation there is the strongest. Sound effects in "Play and mix" are always recorded as they are.
+- "Take out background noise", per panel: takes a steady sound out of the voice when it plays and in the video, and cuts rumble under 80 Hz. The quietest tenth of the take is taken to be the noise alone; what it holds in each band of pitch is turned down by up to 20 dB wherever the voice is not louder. In the tests hiss between words drops by 12 dB or more and the voice keeps its level within 2 dB. A take without a pause only loses its rumble. A new take starts with this ticked when noise reduction is on. The take on disk stays as recorded.
+- Room, per panel: No room, Hallway, Empty factory, Old mall, Tiled room. The room is worked out in the app (eight comb filters and four all-pass filters behind one repeating echo), not by the system's reverb, whose presets all measured the same when rendered to a file. A hallway rings for under a second, a factory and a mall for about three; the mall is the duller one. In the video a room's ring runs on into the next panel, and the video keeps its length.
 - "Trim silence" cuts the quiet stretch before the first sound and after the last one off a take. "Undo trim" puts the take back until the app closes or the panel gets a new take.
 - "Start: cut 0.1 s" and "End: cut 0.1 s" take a tenth of a second off a take, for a click or a breath that "Trim silence" counts as sound.
 - "Cut a part out" shows the take as bars, taller where it is louder. Two markers go around a cough or a false start, "Play the part" plays what they hold, and "Cut it out" removes it and joins the rest with a 4 millisecond fade on each side. "Put the take back as it was recorded" undoes every cut until the app closes or the panel gets a new take.
@@ -75,7 +83,9 @@ Quick:
 
 Draw:
 
-- A panel can hold several frames, each its own drawing: add, duplicate, move earlier or later, delete, and hold a frame for 1 to 48 steps. A project runs at 12 steps a second. A deleted frame goes to the trash.
+- A panel can hold several frames, each its own drawing: add, duplicate, move earlier or later, delete, and show a frame longer or shorter ("Show longer", "Show shorter": 1 to 48 steps). A project runs at 12 steps a second. A deleted frame goes to the trash.
+- A pinch zooms the drawing in Quick and Draw, up to 4 times, and two fingers move the zoomed page. The pictures under and over the drawing (scene background, photo, frame before, other layers, cut-outs, bubbles) move with it. "Show the whole page" appears on the drawing while it is zoomed and goes back. One finger and the Pencil still draw.
+- The panel's cut-outs show on the page while drawing, a little see-through, where they start. They are placed in Staging.
 - The frame before shows faintly under the one being drawn. "Hide the frame before" turns that off for this iPad.
 - The frames play in order and repeat for as long as the panel lasts. Play panel shows the result.
 - Layers: a frame can hold up to four sheets, each with its own strokes, such as rough lines under clean ones or color under ink. The pen, the eraser and Select only touch the layer that is open. "Copy as a layer" puts the same drawing on a new sheet to change and hides the first, so a character can be kept as it was while a changed copy shows. A layer can be hidden (it then stays out of the video), moved up or down, merged into the one under it, or deleted; before a merge or a delete the frame as it was is kept under its earlier versions. Undo starts again when another layer is opened.
@@ -92,7 +102,7 @@ Storyboard:
 
 - Scenes in a list: add, rename, delete. A project made with 0.1.0 opens as one scene.
 - A background for a scene: one drawing that shows under every panel of the scene, in the app and in the video, so the place is drawn once and each panel only needs what changes.
-- Each panel as a card: picture, one line of text, length, Record or Play voice. Tapping the picture opens the panel in Quick.
+- Each panel as a card: picture, one line of text, then a line with its number, length, frame count and "voice" when it has a take, then Record or Play voice and More. Every card has the same layout. Tapping the picture opens the panel in Quick. "Play scene" plays the open scene.
 - Hold a card's picture and drag it onto another card to move the panel there, or onto a scene in the list to move it to the end of that scene.
 - "Make the page black" under More on a card gives the panel a black page: a screen of white words, or a night shot drawn in light inks. The canvas, the card and the video show it black; the pen changes to white when it held black, and words added in Staging are light. With the shapes that have bands, such a panel leaves no white box between the headline and the caption.
 - More on a card: move earlier, move later, duplicate (the copy gets the drawings with their layers, the cut-outs, the words and the text, not the voice or the sounds), leave out the scene's background on this panel (for a close-up inside a scene), record again, have the iPad speak the text, delete the voice, delete the panel.
@@ -103,14 +113,14 @@ Storyboard:
 Script (from Storyboard):
 
 - Every panel's text in story order, editable.
-- "From the voice" turns a panel's take into its text with speech recognition on the device. Nothing is sent to a server; when the iPad cannot do it on the device, the app says so.
+- "Text from the voice" turns a panel's take into its text with speech recognition on the device. Nothing is sent to a server; when the iPad cannot do it on the device, the app says so.
 - "Speak it" has the iPad's own speech voice say a panel's text and keeps that as the panel's voice, for a quick version before anyone records. "Speak the panels without a voice" does it for every panel that has text and no take. It runs on the device, the High and Low voice effects work on it, and a recorded voice is only replaced after a question. The same is under More on a Storyboard card. "Choose a voice" lists every speech voice on the iPad, each with "Hear it"; changing it between panels gives each character a voice of its own. More voices are added in the iPad's settings: Settings, Accessibility, Read & Speak, Voices (Spoken Content on iPadOS 18). [Hear iPad speak the screen, selected text, and typing feedback](https://support.apple.com/guide/ipad/hear-whats-on-the-screen-or-typed-ipad9a247097/ipados)
 - Import a script: a text file becomes a new scene with one panel for each paragraph.
 - A switch shows each panel's text as a caption in the video.
 
 Title and end cards (from Storyboard or Export): text, an optional second line, 1 to 10 seconds each.
 
-Mix:
+Play and mix:
 
 - Four tracks over the whole video: panels, voices, sounds, music. Tapping a panel's block opens that panel.
 - Sounds for a panel: record one with the microphone or add a sound file (MP3, WAV, M4A). Each sound has a start time inside the panel (steps of 0.25 seconds) and a volume. A sound longer than its panel plays on over the next ones. "Trim silence" cuts the quiet ends off a sound, with "Undo trim".
@@ -118,17 +128,17 @@ Mix:
 - Pan, zoom or close-up on a panel: zoom in, zoom out, slide left, slide right, close-up. The picture stays flat; a move runs for the length of the panel. The start and end of the move are drawn over the picture.
 - Fade: "Fade in from black at the start" and "Fade out to black at the end", each per panel. A fade takes 0.6 seconds, or half the panel when the panel is shorter. The picture fades; captions, the headline and the sound do not. A fade in on a scene's first panel is an intro, a fade out on its last an ending. The last video frame of a fade out is black. It shows in Play, in the video and in the GIF; a still picture is never faded.
 - A close-up shows one part of the panel's picture for the panel's whole length, so a wide drawing can also be the close shot of a face: duplicate the panel in Storyboard and make the copy a close-up. A zoom in ends on that same part and a zoom out starts on it.
-- The part is a frame on the picture. Drag it to place it, or use Left, Right, Up and Down. "Closer" and "Wider" set how much it shows, from 20 to 90 percent of the picture's width. A close-up panel shows its close part on its Storyboard card, on the storyboard sheet and as an exported picture; Quick and Draw keep showing the whole drawing. With "Tall, cut" or "Square, cut" the video shows the middle of the close part, as it shows the middle of every panel; Mix says so under the buttons.
+- The part is a frame on the picture. Drag it to place it, or use Left, Right, Up and Down. "Closer" and "Wider" set how much it shows, from 20 to 90 percent of the picture's width. A close-up panel shows its close part on its Storyboard card, on the storyboard sheet and as an exported picture; Quick and Draw keep showing the whole drawing. With "Tall, cut" or "Square, cut" the video shows the middle of the close part, as it shows the middle of every panel; Play and mix says so under the buttons.
 - Voice effect and the captions switch are here too.
 
 Library (shared by all projects):
 
 - Stamps: the open frame's drawing (every layer that shows), cut to its edges and saved under a name. "Place on this frame" adds its strokes to the open layer of any frame of any project and turns on Select so it can be moved.
 - On a frame with layers, "Save only layer N as a stamp" saves the layer that is open in Draw alone. Draw a character on a layer of its own, copy the layer for each pose, and save each as a stamp: they can then be placed on any frame or laid over any panel in any project.
-- Sounds: "Keep in library" in Mix copies a sound here. From the library it can be added to the open panel or used as the music.
+- Sounds: "Keep in library" in Play and mix copies a sound here. From the library it can be added to the open panel or used as the music.
 - A search by name appears once the library holds more than four items.
 - Earlier versions of the open frame: a copy of the drawing is kept each time the frame is left, the newest 10 per frame. Restore puts one back; the drawing it replaces is kept as a version first.
-- Trash (of the open project, not shared): deleted panels and frames, the newest 20, for 30 days. "Put back" returns one to where it was. A panel or frame that held nothing is not kept.
+- Trash (of the open project, not shared): deleted panels, frames and voices, the newest 20, for 30 days. "Put back" returns one to where it was. A panel or frame that held nothing is not kept. "Delete" on a voice asks first and then moves the take here; when the panel has got a new take since, putting the old one back sends the new one to the trash in its place.
 
 Staging (from Storyboard, Quick or Draw, for the selected panel):
 
@@ -138,22 +148,25 @@ Staging (from Storyboard, Quick or Draw, for the selected panel):
 - "Keep in the library" saves a cut-out's picture as it looks now, so it is under "Add from the library" in every project. Such a picture has no strokes; the Library screen shows it without "Place on this frame". When its name is already in the library it gets a number ("Kite 2").
 - "Copy it onto another panel" puts the cut-out on other panels as it is here, with its size, place, flip, slide and talking mouth, so a character set up once comes back in later shots.
 - "Slides" adds a dashed copy. Drag that to where the cut-out should end up, and it moves in a straight line from one to the other over the length of the panel.
-- Cut-outs sit on top of the panel's drawing and show in Mix and in the video. The small pictures of a panel (the strips, the Storyboard cards, the project list) show them too, where they start.
+- Cut-outs sit on top of the panel's drawing and show in Quick and Draw (a little see-through), in Play and mix and in the video. The small pictures of a panel (the strips, the Storyboard cards, the project list) show them too, where they start.
 - A cut-out that talks: "Make it talk" gives a cut-out a second picture from the library, such as the same mouth drawn open. In the video the second picture takes its place while the panel's voice is loud.
 - Words on the picture, in six kinds: speech bubble, thought bubble (small circles lead to the thinker), shout (a spiky edge), whisper (a dashed edge), box (for the storyteller's words, no tail) and text on its own. Type what it says, drag it into place, make the letters smaller or larger (from small notes to a shout across the page) and the lines shorter or longer. A round handle aims the tail at any spot on the picture. A square handle on the bubble's corner makes the whole bubble larger or smaller, letters and lines together. "Tilt" leans a bubble up to 45 degrees to either side; the tail keeps pointing at its spot. "Flip left to right" turns a bubble round as in a mirror: tail, outline and tilt. The bubble around the words can be made wider or taller than the words need.
 - Colors for a bubble: white, the yellow of a narration box, dark with white letters, or no fill so the drawing shows through. Words on their own can have dark or light letters.
 - A typeface for each bubble: comic lettering (Chalkboard, Marker Felt, Noteworthy, Bradley Hand, Chalkduster), book faces (Baskerville, Palatino, Georgia, Times New Roman, Hoefler Text, Cochin, Didot, Iowan Old Style, Charter) and a few others. They are the typefaces that come with iPadOS; nothing is bundled for them. "All capitals" letters a bubble the way comics do.
 - When a bubble shows: for the whole panel, or from a time into the panel, for a set time or to the panel's end.
-- Text and bubbles sit on top of the cut-outs and do not move. They show over the drawing in Quick and Draw, in Mix, in the video, the GIF and the picture. A picture of a panel has all its bubbles, whatever their times.
+- Text and bubbles sit on top of the cut-outs and do not move. They show over the drawing in Quick and Draw, in Play and mix, in the video, the GIF and the picture. A picture of a panel has all its bubbles, whatever their times.
 
 Export:
 
-- Always saves an H.264 MP4 at the project's size (1920 x 1080, or 1080 x 1920 for the tall template), 30 frames per second, with one AAC sound track, to `Exports`.
+- Always saves an H.264 MP4 at 30 frames per second with one AAC sound track. At the start it has the project's size (1920 x 1080, or 1080 x 1920 for the tall template) and goes to `Exports`.
+- When an export is done a notice comes up with the file's name, picture size, file size and place, and with "Share to another app", "Save a copy in another folder" and "Done". The same lines stay on the Export screen under "This export".
+- Where exports go: Options next to Files has "Choose another folder". Any folder in Files works (iCloud Drive, On My iPad, another app's storage such as Google Drive). The video, GIFs, pictures, subtitles and the storyboard sheet are then moved there when they are done, and nothing stays in `Exports`. A file already there is never replaced; a second one with the same name gets a number. If the folder cannot be reached the file stays in `Exports` and the notice says so. "Back to the app's own folder" undoes the choice.
+- How the video is made, for each place it goes: picture size along the longer side (full, 1280, 960 or 640 pixels; the shape stays and a picture is never made larger), quality (High is 6 Mbit/s at any size; Medium is 3 and Low 1.5 Mbit/s at 1920 x 1080, less in proportion for a smaller picture) and the most megabytes the file may have (none, 8, 10, 20, 50 or 100). Files and YouTube start as drawn at high quality with no limit, Discord at 1280 pixels, medium quality and 8 MB, Bluesky at 1280 pixels, high quality and 50 MB. Each is changed under that place's Options and kept on the iPad. A place whose choices differ from the saved file's gets a file of its own ("Kite day for Discord ..."), saved next to it. For X, which has no direct posting here, Options next to Files makes the saved file like the one for X, Discord, Bluesky or YouTube.
 - Shape of the video, kept in the project: as drawn; "Tall, cut" (9:16, 608 x 1080) and "Square, cut" (1:1, 1080 x 1080), which keep the middle of each picture and show dashed lines on the drawing for what stays in; "Tall, with bands" (1080 x 1920) and "Square, with bands" (1080 x 1080), which keep the whole picture in the middle between two black bands.
 - With bands: a headline, typed under Export, stays in the band above the picture for the whole video, in white capitals. Captions go in the band below the picture.
 - Captions: each panel's text as one line, or "One word at a time, in capitals, in step with the voice". The words share the stretch of the panel where the voice sounds, each for a time in proportion to its length; the app does not listen for where each word really falls.
 - Optional posting, each only when ticked: YouTube, Discord (any number of saved channels), Bluesky. The Options button of each service shows how to set it up, with links.
-- When the video is over Discord's 20 MiB and "Shrink the video" is ticked (it is at the start), a second copy is made for Discord: first at a lower picture quality, then at a smaller picture size when that is not enough. The sound is not changed, and the full-size file stays in `Exports`.
+- To keep a file under its size limit the picture first gets a lower quality and then, when that is not enough, fewer pixels. The sound is not changed. Discord takes 20 MB without Nitro according to its [File Attachments FAQ](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ), read on 2026-12-23; 8 MB is the start here because a small file plays at once in a channel.
 - "Share to another app" opens the share sheet for everything else (Facebook, X, Messages).
 - Other formats, saved to `Exports`: an animated GIF of the whole video or of one scene (no sound; up to 30 seconds it is 480 pixels wide at 10 pictures a second, up to 1:30 it is 360 pixels wide at 5 pictures a second, because the system's GIF writer keeps every picture in memory), a PNG picture of the selected panel's open frame at full size, a subtitles file (`.srt`) with each panel's text at the time the panel shows, and a storyboard sheet: a PDF with every panel's picture, number, length and text, scene by scene. After any of these, "Share to another app" hands the file on; picking Notes there keeps a copy of the storyboard in Notes.
 - A history of exports and posts for the project, with links to the posts.
@@ -218,7 +231,7 @@ Limits taken from each service's documentation on 2026-12-22: Discord refuses a 
 
 | Path | What |
 |---|---|
-| `Core/` | Swift package `DrawStoryCore`: project files, scenes, timing, templates, voice effect, splitting a scene take, the shared library, frame history, the trash, video export with the sound mix, pan and zoom, cut-outs, text and bubbles, the tall and square cuts and the size limit, still pictures, GIFs, subtitles, backup folders, sync with a folder, and the Discord, Bluesky and YouTube clients. No UI. Has the 209 tests. |
+| `Core/` | Swift package `DrawStoryCore`: project files, scenes, timing, templates, voice effect, splitting a scene take, the shared library, frame history, the trash, video export with the sound mix, pan and zoom, cut-outs, text and bubbles, the tall and square cuts, the size limit and the export presets, noise clean-up and rooms for a voice, moving an export into a picked folder, still pictures, GIFs, subtitles, backup folders, sync with a folder, and the Discord, Bluesky and YouTube clients. No UI. Has the 244 tests. |
 | `DrawStory/` | The SwiftUI app. |
 | `project.yml` | XcodeGen spec. `DrawStory.xcodeproj` is generated from it. |
 | `tools/make-icon.swift` | Draws the app icon and the Start screen mark. |
@@ -244,7 +257,7 @@ Projects/<project id>/cutouts/<cut-out id>.open.png  its second picture, when it
 Projects/<project id>/backgrounds/<scene id>.drawing and .png  a scene's background
 Projects/<project id>/reference.jpg               the reference picture, when the project has one
 Projects/<project id>/history/<frame id>/         earlier versions of a frame's drawing, newest 10
-Projects/<project id>/trash/<entry id>/           a deleted panel or frame: entry.json and its files
+Projects/<project id>/trash/<entry id>/           a deleted panel, frame or voice: entry.json and its files
 Library/library.json                              names and sizes of the stamps and sounds
 Library/stamps/<stamp id>.drawing and .png        a stamp's strokes and its picture
 Library/sounds/<sound id>.m4a
@@ -253,7 +266,7 @@ Exports/<title> <date> <time>.mp4                 also .gif, .png and .srt
 
 A panel's first frame has the panel's own id.
 
-A project file written by an older version opens in 0.8.0. Once saved by 0.8.0 it is format 6. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. They treat a format 6 project as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
+A project file written by an older version opens in 0.9.0. Once saved by 0.9.0 it is format 7. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
 
 ## Build and test
 
@@ -283,7 +296,7 @@ In Xcode pick the destination "My Mac (Mac Catalyst)" and press Run. This is the
 6. Pick the iPad as the destination in Xcode and press Run. Apple's walkthrough: [Running your app on simulated or physical devices](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices).
 7. The first time, the iPad may refuse to open the app until you trust the developer: Settings, General, VPN & Device Management, your Apple Account, Trust.
 
-The first press of Record voice asks for the microphone, Take photo asks for the camera, and "From the voice" asks for speech recognition. If that was declined, the app shows a link to its page in Settings where Microphone can be turned on.
+The first press of Record voice asks for the microphone, Take photo asks for the camera, and "Text from the voice" asks for speech recognition. If that was declined, the app shows a link to its page in Settings where Microphone can be turned on.
 
 ## Release through the App Store
 
