@@ -1553,7 +1553,7 @@ final class EditorModel: Identifiable {
             return
         }
         do {
-            try playback.play(url: voiceURL, effect: currentPanel.voiceEffect, room: currentPanel.voiceRoom, clean: currentPanel.voiceClean)
+            try playback.play(url: voiceURL, effect: currentPanel.voiceEffect, room: currentPanel.voiceRoom, clean: currentPanel.voiceClean, volume: currentPanel.voiceVolume)
         } catch {
             message = "The voice could not be played: \(error.localizedDescription)"
         }
@@ -1819,7 +1819,61 @@ final class EditorModel: Identifiable {
         guard fadeIn != currentPanel.fadeIn || fadeOut != currentPanel.fadeOut else { return }
         project.panels[selected].fadeIn = fadeIn
         project.panels[selected].fadeOut = fadeOut
+        // A panel comes up out of black or out of the panel before it, not both.
+        if fadeIn { project.panels[selected].dissolveIn = false }
         persist()
+    }
+
+    /// Makes the open panel's picture come up out of the last picture of the panel before it, where there
+    /// would be a cut.
+    func setDissolve(_ on: Bool) {
+        guard on != currentPanel.dissolveIn else { return }
+        project.panels[selected].dissolveIn = on
+        if on { project.panels[selected].fadeIn = false }
+        persist()
+    }
+
+    /// Sets how loud the open panel's voice plays, as a factor on how it was recorded.
+    func setVoiceVolume(_ volume: Double) {
+        let wanted = (min(max(volume, Panel.volumes.lowerBound), Panel.volumes.upperBound) * 100).rounded() / 100
+        guard abs(wanted - currentPanel.voiceVolume) > 0.001 else { return }
+        playback.stop()
+        project.panels[selected].voiceVolume = wanted
+        persist()
+    }
+
+    /// Sets every voice's volume so that all of them play at about one level, and says what it did.
+    func evenVoices() -> String {
+        playback.stop()
+        let voiced = project.panels.indices.filter { project.panels[$0].voiceDuration != nil }
+        guard voiced.count > 1 else {
+            return voiced.isEmpty ? "No panel has a voice yet." : "Only one panel has a voice, so there is nothing to even out."
+        }
+        let volumes = VoiceLoudness.evened(voiced.map { VoiceLoudness(of: store.voiceURL(project: project.id, panel: project.panels[$0].id)) })
+        var changed = 0
+        for (place, index) in voiced.enumerated() where abs(project.panels[index].voiceVolume - volumes[place]) > 0.001 {
+            project.panels[index].voiceVolume = volumes[place]
+            changed += 1
+        }
+        guard changed > 0 else { return "The \(voiced.count) voices already play at one level." }
+        persist()
+        let lowest = Int(((volumes.min() ?? 1) * 100).rounded())
+        let highest = Int(((volumes.max() ?? 1) * 100).rounded())
+        return "Set \(changed) of \(voiced.count) voices. Their volumes now run from \(lowest) to \(highest) percent of how they were recorded."
+    }
+
+    /// A painter for the video's picture at any moment, as the project is now. The open drawing is saved first,
+    /// since the painter reads the drawings from disk.
+    func makeMoments() -> StoryMoments {
+        saveNow()
+        return StoryMoments(project: project, store: store, shape: videoShape)
+    }
+
+    /// The video's sound alone, in a temporary file, for playing under the playhead. nil when the project has no sound.
+    func mixPreviewSound() async throws -> URL? {
+        saveNow()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("timeline-sound-\(UUID().uuidString).m4a")
+        return try await VideoExporter(shape: videoShape).mixSound(project: project, store: store, to: url) ? url : nil
     }
 
     /// Places the open panel's close part: the part a close-up shows and a zoom goes to or comes from. `x` and `y`

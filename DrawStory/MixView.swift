@@ -19,11 +19,21 @@ struct MixView: View {
     /// True while a finger drags the close part. It falls back to false when the drag ends and also when the
     /// system cuts it off, which `onEnded` never hears of.
     @GestureState private var draggingClose = false
+    /// The playhead: where it stands, the video's picture there, and playing on from there.
+    @State private var player = TimelinePlayer()
+    /// Each voiced panel's take as bars, for the Voice row. By panel.
+    @State private var waves: [UUID: [Double]] = [:]
+    /// What "Make every voice about as loud" last did.
+    @State private var evenNote: String?
 
     var body: some View {
         WorkLayout {
             VStack(spacing: 10) {
-                picture
+                if player.isShowingMoment {
+                    moment
+                } else {
+                    picture
+                }
                 tracks
             }
             .padding(.horizontal, 20)
@@ -35,10 +45,129 @@ struct MixView: View {
         .fullScreenCover(item: $preview) { item in
             PreviewPlayer(url: item.url)
         }
+        // What the playhead shows and plays is made from the project. Any change to it makes that out of date.
+        .onChange(of: editor.project) { _, _ in player.projectChanged(editor: editor) }
+        .onDisappear { player.close() }
+        .task(id: voiceKey) { await readWaves() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
             guard let url = try? result.get() else { return }
             let asMusic = importAsMusic
             Task { await editor.importSound(from: url, asMusic: asMusic) }
+        }
+    }
+
+    // MARK: Playhead
+
+    /// The panels that have a take and how long each is: when this changes the bars are read again.
+    private var voiceKey: [String] {
+        editor.project.panels.compactMap { panel in panel.voiceDuration.map { "\(panel.id.uuidString) \($0)" } }
+    }
+
+    private func readWaves() async {
+        var read: [UUID: [Double]] = [:]
+        for panel in editor.project.panels where panel.voiceDuration != nil {
+            let url = editor.store.voiceURL(project: editor.project.id, panel: panel.id)
+            read[panel.id] = await Task.detached(priority: .utility) { VoiceLevels(of: url).bars(160) }.value
+        }
+        waves = read
+    }
+
+    /// The position in the project's panels of the panel that shows at `seconds` into the video.
+    private func panel(at seconds: Double) -> Int? {
+        let timeline = editor.project.timeline
+        return (timeline.last { seconds >= $0.start } ?? timeline.first)?.index
+    }
+
+    /// 3.46 -> "0:03.4": the playhead's place, to a tenth of a second.
+    private func clock(_ seconds: Double) -> String {
+        let tenths = max(0, Int((seconds * 10).rounded(.down)))
+        return "\(tenths / 600):" + String(format: "%02d.%d", tenths / 10 % 60, tenths % 10)
+    }
+
+    /// The video's picture at the playhead, in the place where the open panel's picture is otherwise.
+    private var moment: some View {
+        let under = panel(at: player.time)
+        return Theme.ground
+            .aspectRatio(editor.canvasSize.width / editor.canvasSize.height, contentMode: .fit)
+            .overlay {
+                if let image = player.image {
+                    // A video in another shape than the drawing (a short with bands, a cut) keeps its own shape here.
+                    Image(uiImage: image).resizable().scaledToFit()
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if !player.isPlaying, let under {
+                    Button {
+                        editor.select(under)
+                        player.showPanel()
+                    } label: { Text("Edit panel \(editor.project.label(forPanelAt: under))").fixedSize() }
+                        .buttonStyle(FlatButtonStyle(kind: .dark, height: 44, fontSize: 14))
+                        .padding(8)
+                }
+            }
+            .overlay(Rectangle().strokeBorder(Theme.lineStrong, lineWidth: 1))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityLabel("The video at \(clock(player.time))")
+    }
+
+    /// The marks of the time ruler: whole seconds far enough apart to be read.
+    private func marks(total: Double, width: CGFloat) -> [Int] {
+        let step = [1, 2, 5, 10, 15, 30, 60, 120, 300].first { Double($0) / total * width >= 64 } ?? 600
+        return Array(stride(from: 0, through: Int(total), by: step))
+    }
+
+    /// The ruler over the rows. A finger anywhere on it puts the playhead there and shows the video's picture.
+    private func ruler(total: Double) -> some View {
+        HStack(spacing: 8) {
+            Text("TIME")
+                .font(.brand(13, .bold))
+                .foregroundStyle(Theme.mute)
+                .lineLimit(1)
+                .frame(width: Self.labelWidth, alignment: .leading)
+            GeometryReader { geo in
+                ZStack(alignment: .topLeading) {
+                    Theme.ground
+                    ForEach(marks(total: total, width: geo.size.width), id: \.self) { second in
+                        let x = Double(second) / total * geo.size.width
+                        Rectangle().fill(Theme.lineStrong).frame(width: 1, height: geo.size.height).offset(x: x)
+                        Text(TimeText.short(Double(second)))
+                            .font(.brand(13))
+                            .foregroundStyle(Theme.mute)
+                            .fixedSize()
+                            .offset(x: x + 5, y: geo.size.height - 21)
+                    }
+                    // The playhead's handle: a tab in the upper half, clear of the times below it, and a line down.
+                    let at = player.time / total * geo.size.width
+                    Rectangle()
+                        .fill(Theme.attention)
+                        .frame(width: 16, height: 18)
+                        .offset(x: min(max(at - 8, 0), geo.size.width - 16))
+                    Rectangle()
+                        .fill(Theme.attention)
+                        .frame(width: 2, height: geo.size.height)
+                        .offset(x: min(max(at - 1, 0), geo.size.width - 2))
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            player.move(to: min(max(value.location.x / geo.size.width, 0), 1) * total, editor: editor)
+                        }
+                        .onEnded { _ in
+                            // The side column follows the playhead once the finger lifts, not under it: picking a
+                            // panel loads its drawing, which is too much to do for every point of a drag.
+                            if let under = panel(at: player.time) { editor.select(under) }
+                        }
+                )
+            }
+            .frame(height: 44)
+            .accessibilityElement()
+            .accessibilityLabel("Playhead")
+            .accessibilityValue(clock(player.time))
+            .accessibilityAdjustableAction { direction in
+                let step = direction == .increment ? 0.5 : -0.5
+                player.move(to: min(max(player.time + step, 0), total), editor: editor)
+            }
         }
     }
 
@@ -192,7 +321,33 @@ struct MixView: View {
         var text: Color = .white
         var outlined = false
         var panel: Int?
+        /// A voice's take as bars from 0 to 1. The block then shows these and not its title.
+        var bars: [Double]?
     }
+
+    /// A take drawn as bars around the middle line, each as high as the take is loud there.
+    private struct Wave: Shape {
+        var bars: [Double]
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            guard !bars.isEmpty else { return path }
+            // As many bars as fit at 3 points each, each as high as the loudest of the stretch it stands for.
+            let count = max(1, min(bars.count, Int(rect.width / 3)))
+            let step = rect.width / CGFloat(count)
+            for bar in 0..<count {
+                let from = bar * bars.count / count
+                let to = min(max(from + 1, (bar + 1) * bars.count / count), bars.count)
+                let level = bars[from..<to].max() ?? 0
+                let height = max(2, CGFloat(level) * (rect.height - 8))
+                path.addRect(CGRect(x: rect.minX + CGFloat(bar) * step, y: rect.midY - height / 2, width: max(1, step - 1), height: height))
+            }
+            return path
+        }
+    }
+
+    /// The width of the names in front of the rows: room for "PANELS" at the largest type the app goes to.
+    private static let labelWidth: CGFloat = 66
 
     private var tracks: some View {
         let timeline = editor.project.timeline
@@ -205,7 +360,8 @@ struct MixView: View {
             let chosen = entry.index == editor.selected
             panels.append(Block(start: entry.start, length: entry.duration, title: editor.project.label(forPanelAt: entry.index), color: chosen ? .white : Theme.line, text: Theme.ink, outlined: chosen, panel: entry.index))
             if let voice = panel.voiceDuration {
-                voices.append(Block(start: entry.start, length: min(voice, entry.duration), title: "Voice", color: Theme.ink, panel: entry.index))
+                let volume = abs(panel.voiceVolume - 1) > 0.005 ? ", \(Int((panel.voiceVolume * 100).rounded())) percent" : ""
+                voices.append(Block(start: entry.start, length: min(voice, entry.duration), title: "Voice" + volume, color: Theme.ink, panel: entry.index, bars: waves[panel.id]))
             }
             for sound in panel.sounds {
                 let start = entry.start + sound.offset
@@ -219,9 +375,23 @@ struct MixView: View {
         let recording = editor.recorder.isRecording && editor.soundRecording
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Button(makingPreview ? "Preparing" : "Play the whole story") { play() }
-                    .buttonStyle(FlatButtonStyle(kind: .dark, height: 44))
-                    .disabled(makingPreview)
+                Button(player.isPreparing ? "Preparing" : (player.isPlaying ? "Pause" : "Play")) {
+                    if player.isPlaying {
+                        player.pause()
+                        if let under = panel(at: player.time) { editor.select(under) }
+                    } else {
+                        Task { await player.play(editor: editor) }
+                    }
+                }
+                .buttonStyle(FlatButtonStyle(kind: .dark, height: 44))
+                .disabled(player.isPreparing || editor.recorder.isRecording)
+                .accessibilityLabel(player.isPlaying ? "Pause" : "Play from the playhead")
+                Button(makingPreview ? "Preparing" : "Play full screen") {
+                    player.pause()
+                    play()
+                }
+                .buttonStyle(FlatButtonStyle(height: 44))
+                .disabled(makingPreview)
                 Button(recording ? "Stop  \(TimeText.short(editor.recorder.elapsed))" : "Record a sound") {
                     Task { await editor.toggleSoundRecording() }
                 }
@@ -234,9 +404,11 @@ struct MixView: View {
                 .buttonStyle(FlatButtonStyle(height: 44))
                 .accessibilityLabel("Add a sound file to panel \(editor.project.label(forPanelAt: editor.selected))")
                 Spacer(minLength: 4)
-                Text(TimeText.short(total))
+                Text(verbatim: "\(clock(player.time)) of \(TimeText.short(total))")
                     .font(.brand(15))
                     .foregroundStyle(Theme.mute)
+                    .monospacedDigit()
+                    .fixedSize()
             }
             if editor.microphoneDenied {
                 MicrophoneHelp()
@@ -245,6 +417,7 @@ struct MixView: View {
                 LevelMeter(level: editor.recorder.level)
                     .frame(maxWidth: 360)
             }
+            ruler(total: total)
             row("Panels", panels, total: total)
             row("Voice", voices, total: total)
             row("Sounds", sounds, total: total)
@@ -260,29 +433,51 @@ struct MixView: View {
             Text(name.uppercased())
                 .font(.brand(13, .bold))
                 .foregroundStyle(Theme.mute)
-                .frame(width: 56, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: Self.labelWidth, alignment: .leading)
             GeometryReader { geo in
                 ZStack(alignment: .topLeading) {
                     Theme.ground
                     ForEach(blocks) { block in
                         let width = max(4, block.length / total * geo.size.width)
                         Button {
-                            if let panel = block.panel { editor.select(panel) }
+                            if let panel = block.panel {
+                                // Picking a panel shows it for editing and brings the playhead to its start.
+                                player.showPanel()
+                                editor.select(panel)
+                                if let entry = editor.project.timeline.first(where: { $0.index == panel }) {
+                                    player.place(at: entry.start)
+                                }
+                            }
                         } label: {
-                            Text(block.title)
-                                .font(.brand(13, .semibold))
-                                .foregroundStyle(block.text)
-                                .lineLimit(1)
-                                .padding(.horizontal, 4)
-                                .frame(width: width, height: geo.size.height, alignment: .leading)
-                                .background(block.color)
-                                .overlay(Rectangle().strokeBorder(block.outlined ? Theme.ink : Color.white, lineWidth: block.outlined ? 2 : 1))
+                            Group {
+                                if let bars = block.bars {
+                                    Wave(bars: bars).fill(block.text)
+                                } else {
+                                    Text(block.title)
+                                        .font(.brand(13, .semibold))
+                                        .foregroundStyle(block.text)
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 4)
+                                }
+                            }
+                            .frame(width: width, height: geo.size.height, alignment: .leading)
+                            .background(block.color)
+                            .overlay(Rectangle().strokeBorder(block.outlined ? Theme.ink : Color.white, lineWidth: block.outlined ? 2 : 1))
                         }
                         .buttonStyle(.plain)
                         .allowsHitTesting(block.panel != nil)
                         .offset(x: block.start / total * geo.size.width)
                         .accessibilityLabel("\(name): \(block.title)")
                     }
+                    // The playhead's line runs down through every row.
+                    Rectangle()
+                        .fill(Theme.attention)
+                        .frame(width: 2, height: geo.size.height)
+                        .offset(x: min(max(player.time / total * geo.size.width - 1, 0), geo.size.width - 2))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
             // A block is tapped to open its panel, so a row is as tall as any other button.
@@ -308,6 +503,32 @@ struct MixView: View {
                     }
                 }
                 VoiceRoomControls(editor: editor)
+                if panel.voiceDuration != nil {
+                    Text(verbatim: "Volume: \(Int((panel.voiceVolume * 100).rounded())) percent of how it was recorded")
+                        .font(.brand(15, .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        Button("Quieter") { editor.setVoiceVolume(panel.voiceVolume / 1.25) }
+                            .buttonStyle(FlatButtonStyle(fill: true))
+                            .disabled(panel.voiceVolume <= Panel.volumes.lowerBound)
+                        Button("Louder") { editor.setVoiceVolume(panel.voiceVolume * 1.25) }
+                            .buttonStyle(FlatButtonStyle(fill: true))
+                            .disabled(panel.voiceVolume >= Panel.volumes.upperBound)
+                    }
+                    if abs(panel.voiceVolume - 1) > 0.005 {
+                        Button("Back to as recorded") { editor.setVoiceVolume(1) }
+                            .buttonStyle(FlatButtonStyle(fill: true))
+                    }
+                    Button { evenNote = editor.evenVoices() } label: { Text("Make every voice about as loud") }
+                        .buttonStyle(FlatButtonStyle(fill: true))
+                    if let evenNote {
+                        Text(evenNote)
+                            .font(.brand(14))
+                            .foregroundStyle(Theme.mute)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Text(panel.voiceDuration.map { "Recorded, \(TimeText.short($0)). Record or change it in Quick or Storyboard." } ?? "No voice on this panel yet. Record one in Quick or Storyboard.")
                     .font(.brand(14))
                     .foregroundStyle(Theme.mute)
@@ -341,14 +562,19 @@ struct MixView: View {
                     closePartControls(panel)
                 }
 
-                SectionLabel("Fade").padding(.top, 4)
+                SectionLabel("Fade and dissolve").padding(.top, 4)
+                CheckBox(isOn: panel.dissolveIn, label: "Dissolve out of the panel before") {
+                    editor.setDissolve(!panel.dissolveIn)
+                }
+                .disabled(editor.selected == 0)
+                .opacity(editor.selected == 0 ? 0.4 : 1)
                 CheckBox(isOn: panel.fadeIn, label: "Fade in from black at the start") {
                     editor.setFade(in: !panel.fadeIn, out: panel.fadeOut)
                 }
                 CheckBox(isOn: panel.fadeOut, label: "Fade out to black at the end") {
                     editor.setFade(in: panel.fadeIn, out: !panel.fadeOut)
                 }
-                Text("A fade takes 0.6 seconds, or half the panel when the panel is shorter. The picture fades; captions, the headline and the sound do not. Fade in on a scene's first panel for an intro. Play shows it.")
+                Text("A fade or a dissolve takes 0.6 seconds, or half the panel when the panel is shorter. A dissolve mixes the panel before, as it ended, into this one where there would be a cut. A panel does one or the other, and the first panel has nothing to dissolve out of. The picture changes; captions, the headline and the sound do not. Play shows it.")
                     .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)

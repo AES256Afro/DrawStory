@@ -3,7 +3,7 @@
 ## Where things are
 
 - **Your projects and exported videos:** Files app, On My iPad, DrawStory. Videos, GIFs, pictures and subtitle files are in `Exports`, unless you chose another folder under Export, Options next to Files.
-- **Watching the whole story:** the "Play and mix" tab, "Play the whole story". "Play all" in Quick does the same.
+- **Watching the whole story:** the "Play and mix" tab. "Play" plays in place from the playhead; drag on the Time ruler to move it. "Play full screen" there, and "Play all" in Quick, make the whole video first and play that.
 - **Deleted panels, frames and voices:** in the project, Quick, Draw or Storyboard, then "Stamps and history" or "Trash". They stay for 30 days.
 - **Settings (drawing hand, Pencil only, count-in, noise reduction):** on the Start screen, and behind the Settings button at the top right of a project.
 - **Earlier versions of a drawing:** Draw, "Stamps and history", "Earlier versions of this frame".
@@ -32,6 +32,12 @@
 
 **I want the video to fade in at the start, like an intro.** Open Play and mix, pick the first panel in the Panels row, and tick "Fade in from black at the start" under Fade. "Fade out to black at the end" on the last panel closes the video the same way. A fade takes 0.6 seconds. Press Play to see it.
 
+**I want to see one moment of the video, or play from the middle.** Open "Play and mix" and put a finger on the Time ruler over the tracks. The picture shows the video at that moment, and "Play" goes on from there. "Edit panel ..." on the picture goes back to the panel's own picture.
+
+**I want one panel to melt into the next and not cut.** In "Play and mix" pick the second of the two panels and tick "Dissolve out of the panel before" under "Fade and dissolve". Drag the playhead over the start of that panel to see it.
+
+**One voice is much louder than the others.** In "Play and mix" pick a panel with a voice and press "Make every voice about as loud". "Quieter" and "Louder" above it set one voice by hand, and "Back to as recorded" undoes that.
+
 **I want a close-up of a face without drawing it again.** In Storyboard open "More" on the panel and choose "Duplicate panel". Open the copy in Play and mix, choose "Close-up" under "Pan, zoom or close-up", then drag the frame on the picture onto the face. "Closer" and "Wider" set how much the shot shows. The video cuts from the wide panel to the close one. "Zoom in" moves there over the length of the panel.
 
 **A post to Discord is refused as too large.** Discord takes files up to 20 MB without Nitro ([its File Attachments FAQ](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ), read on 2026-12-23). Under Export, Options next to Discord, set "File size, at most" to 8 or 10 MB. The video for Discord is then made to fit, apart from the full one.
@@ -50,7 +56,7 @@
 
 **A project shows up twice after a sync, one of them with "(copy from ...)" in its title.** It was changed on two iPads before either synced. Both versions were kept. Open both, keep the one you want and delete the other.
 
-**Sync says a project was saved by a newer version, or a backup will not open on my other iPad.** Version 0.9.0 keeps things earlier versions do not know (a voice's room and clean-up; before that bubble kinds, colors and typefaces, layers, loops, scene backgrounds). An older copy of the app leaves such a project alone so that nothing in it is lost. Update the app on that iPad, then sync or open the backup again.
+**Sync says a project was saved by a newer version, or a backup will not open on my other iPad.** Version 0.10.0 keeps things earlier versions do not know (a voice's volume and a dissolve; before that a voice's room and clean-up; and bubble kinds, colors and typefaces, layers, loops, scene backgrounds). An older copy of the app leaves such a project alone so that nothing in it is lost. Update the app on that iPad, then sync or open the backup again.
 
 **How do I move everything to a new iPad?** On the old iPad choose a sync folder in iCloud Drive and wait for "Synced". On the new iPad choose the same folder. Or use "Back up" on each project and "Open a backup" on the new iPad.
 

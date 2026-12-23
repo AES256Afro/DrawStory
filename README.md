@@ -4,11 +4,11 @@ iPad app for making short drawn stories: draw a panel, record a voice for it, go
 
 A story here is a run of shots, as in a comic. Each panel is its own picture: a wide scene, a close-up of a face, two people talking, a screen with nothing but words. Nothing has to move and nothing needs a speech bubble. A panel can be a drawing, a picture with a drawing on top, or a few frames that change. The video can be the picture alone, or a square or tall short with the picture in the middle, a headline above it and the spoken line under it one word at a time.
 
-Version 0.9.0 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
+Version 0.10.0 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
 
 ## Screenshots
 
-Taken in the iPad Pro 11-inch simulator with a four-panel sample project. The sample's voices and sounds are recordings of a silent room. The pictures of the text screen, the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The nine pictures of whole screens (Start, Quick, Storyboard, Draw, "Play and mix", Staging, Library, Export and the export notice) are from 0.9.0. The pictures of single features further down (the short, the text screen, the fade, the close-up, the brushes, the layers, the storyboard sheet, sync) are from 0.8.0 or earlier, with smaller type and the fourth tab still called Mix.
+Taken in the iPad Pro 11-inch simulator with a four-panel sample project. The sample's voices and sounds are recordings of a silent room. The pictures of the text screen, the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The nine pictures of whole screens (Start, Quick, Storyboard, Draw, Staging, Library, Export and the export notice) are from 0.9.0, and the two of "Play and mix" from 0.10.0. The pictures of single features further down (the short, the text screen, the fade, the close-up, the brushes, the layers, the storyboard sheet, sync) are from 0.8.0 or earlier, with smaller type and the fourth tab still called Mix.
 
 | | |
 |---|---|
@@ -16,6 +16,10 @@ Taken in the iPad Pro 11-inch simulator with a four-panel sample project. The sa
 | ![Storyboard screen with four panel cards showing a narration box, a thought bubble, a shout and a speech bubble](docs/screenshots/storyboard.png)<br>Storyboard: scenes, panel text, a voice per panel, drag to reorder, a background per scene | ![Draw screen with a strip of three frames, the layers and the loop control](docs/screenshots/draw.png)<br>Draw: several frames in one panel, layers on a frame, and which frames loop |
 | ![Play and mix screen with tracks for panels, voices, sounds and music](docs/screenshots/mix.png)<br>Play and mix: sounds, music, pan, zoom and close-up | ![Staging screen with a tilted shout bubble, the buttons to paste or pick a picture, and the controls for a bubble's kind, colors and tilt](docs/screenshots/staging.png)<br>Staging: pictures and stamps as movable pieces, and bubbles in six kinds with colors, tilt and a choice of typefaces |
 | ![Library screen with two stamps, one sound, earlier versions of a frame and the trash](docs/screenshots/library.png)<br>Library: stamps, sounds, earlier versions of a frame, the trash | ![Export screen with the destinations, the five shapes of the video with Square with bands chosen, a headline and the caption choices](docs/screenshots/export.png)<br>Export: Files, YouTube, Discord, Bluesky, the video's shape, a headline, captions, GIF, picture, subtitles, storyboard sheet |
+
+The playhead in "Play and mix": dragged to 0:05.8, the picture shows the video at that moment, here a square short with its headline and the caption's word.
+
+![Play and mix screen with a time ruler, the playhead at 0:05.8 running down through the tracks, the voice track drawn as bars, and above it the video's picture at that moment: a headline on a black band, the panel's drawing, and the word PERFECT on a black band below](docs/screenshots/playhead.png)
 
 The notice that comes up when an export is done, over the Export screen with the folder choice and the saved video's size, quality and file size on the right.
 
@@ -53,7 +57,7 @@ The sample project as the app's own GIF export wrote it (480 pixels wide, no sou
 
 ![The sample project as an animated GIF: a kid flies a kite on a hill, the wind picks up, the kite carries the kid away, with a yellow narration box, a thought bubble, a tilted shout and a speech bubble](docs/screenshots/kite-day.gif)
 
-## What 0.9.0 does
+## What 0.10.0 does
 
 Start:
 
@@ -122,10 +126,15 @@ Title and end cards (from Storyboard or Export): text, an optional second line, 
 
 Play and mix:
 
-- Four tracks over the whole video: panels, voices, sounds, music. Tapping a panel's block opens that panel.
+- A time ruler and four tracks over the whole video: panels, voices, sounds, music. Tapping a panel's block opens that panel for editing and brings the playhead to its start.
+- The playhead: a finger anywhere on the ruler puts it there, and the picture above shows the video as it is at that moment, in the video's own shape, with its headline, its caption word, a zoom part way, a fade or a dissolve half done. It is painted by the same code that writes the video file (`StoryFrames`), smaller. "Edit panel ..." on the picture goes back to the panel's own picture.
+- "Play" plays on from the playhead in place, with the sound, and "Pause" stops there. The sound is mixed once (voices with their clean-up, pitch, room and volume, effects, music) and again after the project changes. At the end, "Play" starts from the beginning. "Play full screen" makes the whole video first and plays that, as before.
+- A voice shows in its track as bars, taller where the take is louder.
+- Volume for a voice: "Quieter" and "Louder" in steps of a quarter, from 25 to 400 percent of how it was recorded. A take made louder is held just under full level, never clipped. "Make every voice about as loud" measures each take where it speaks (not over its pauses) and sets the volumes so all reach the middle one of their levels.
 - Sounds for a panel: record one with the microphone or add a sound file (MP3, WAV, M4A). Each sound has a start time inside the panel (steps of 0.25 seconds) and a volume. A sound longer than its panel plays on over the next ones. "Trim silence" cuts the quiet ends off a sound, with "Undo trim".
 - Music for the whole video: one file. It repeats to the end and drops to 30% of its volume while a voice plays.
 - Pan, zoom or close-up on a panel: zoom in, zoom out, slide left, slide right, close-up. The picture stays flat; a move runs for the length of the panel. The start and end of the move are drawn over the picture.
+- Dissolve: "Dissolve out of the panel before" mixes the last picture of the panel before into this one over the panel's first 0.6 seconds (half the panel when it is shorter), where there would be a cut. The video's length, the sound, the captions and the headline do not change. After a panel that fades out, the dissolve comes out of black. A panel dissolves in or fades in, not both, and the first panel has nothing to dissolve out of.
 - Fade: "Fade in from black at the start" and "Fade out to black at the end", each per panel. A fade takes 0.6 seconds, or half the panel when the panel is shorter. The picture fades; captions, the headline and the sound do not. A fade in on a scene's first panel is an intro, a fade out on its last an ending. The last video frame of a fade out is black. It shows in Play, in the video and in the GIF; a still picture is never faded.
 - A close-up shows one part of the panel's picture for the panel's whole length, so a wide drawing can also be the close shot of a face: duplicate the panel in Storyboard and make the copy a close-up. A zoom in ends on that same part and a zoom out starts on it.
 - The part is a frame on the picture. Drag it to place it, or use Left, Right, Up and Down. "Closer" and "Wider" set how much it shows, from 20 to 90 percent of the picture's width. A close-up panel shows its close part on its Storyboard card, on the storyboard sheet and as an exported picture; Quick and Draw keep showing the whole drawing. With "Tall, cut" or "Square, cut" the video shows the middle of the close part, as it shows the middle of every panel; Play and mix says so under the buttons.
@@ -231,7 +240,7 @@ Limits taken from each service's documentation on 2026-12-22: Discord refuses a 
 
 | Path | What |
 |---|---|
-| `Core/` | Swift package `DrawStoryCore`: project files, scenes, timing, templates, voice effect, splitting a scene take, the shared library, frame history, the trash, video export with the sound mix, pan and zoom, cut-outs, text and bubbles, the tall and square cuts, the size limit and the export presets, noise clean-up and rooms for a voice, moving an export into a picked folder, still pictures, GIFs, subtitles, backup folders, sync with a folder, and the Discord, Bluesky and YouTube clients. No UI. Has the 244 tests. |
+| `Core/` | Swift package `DrawStoryCore`: project files, scenes, timing, templates, voice effect, splitting a scene take, the shared library, frame history, the trash, video export with the sound mix, pan and zoom, cut-outs, text and bubbles, the tall and square cuts, the size limit and the export presets, noise clean-up, rooms and volume for a voice, the picture at any moment for the playhead, the dissolve, moving an export into a picked folder, still pictures, GIFs, subtitles, backup folders, sync with a folder, and the Discord, Bluesky and YouTube clients. No UI. Has the 260 tests. |
 | `DrawStory/` | The SwiftUI app. |
 | `project.yml` | XcodeGen spec. `DrawStory.xcodeproj` is generated from it. |
 | `tools/make-icon.swift` | Draws the app icon and the Start screen mark. |
@@ -266,7 +275,7 @@ Exports/<title> <date> <time>.mp4                 also .gif, .png and .srt
 
 A panel's first frame has the panel's own id.
 
-A project file written by an older version opens in 0.9.0. Once saved by 0.9.0 it is format 7. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
+A project file written by an older version opens in 0.10.0. Once saved by 0.10.0 it is format 8. Version 0.9.0 wrote format 7 and does not know a voice's volume or a dissolve. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
 
 ## Build and test
 

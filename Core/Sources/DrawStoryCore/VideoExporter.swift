@@ -201,63 +201,12 @@ public struct VideoExporter: Sendable {
         defer { try? fm.removeItem(at: work) }
 
         let total = project.totalDuration
-        var voices: [AudioClip] = []
-        var effects: [AudioClip] = []
-        // By position in `project.panels`. Read here and not while painting: a size limit can paint the picture
-        // up to three times, and each take should be read once.
-        var voiceLevels: [Int: VoiceLevels] = [:]
-        // The stretch of each voiced panel in which its take sounds, for captions that show one word at a time.
-        // Read here for the same reason.
-        var speech: [Int: ClosedRange<Double>] = [:]
-        let wordCaptions = project.showCaptions && project.wordCaptions
-        for entry in timeline {
-            let panel = project.panels[entry.index]
-            if panel.voiceDuration != nil {
-                let source = store.voiceURL(project: project.id, panel: panel.id)
-                if fm.fileExists(atPath: source.path) {
-                    var url = source
-                    if panel.voiceIsProcessed {
-                        let processed = work.appendingPathComponent("\(panel.id.uuidString).m4a")
-                        try VoiceProcessor.render(input: source, effect: panel.voiceEffect, room: panel.voiceRoom, clean: panel.voiceClean, output: processed)
-                        url = processed
-                    }
-                    // A room goes on sounding into the next panel, as it would in a film, but not past the end of the video.
-                    let ringing = min(entry.duration + panel.voiceRoom.tail, total - entry.start)
-                    voices.append(AudioClip(url: url, start: entry.start, maxDuration: ringing, volume: 1, spoken: entry.duration))
-                    // The effects keep the take's timing, so the take as recorded is loud at the same times.
-                    if panel.cutouts.contains(where: { $0.talks && fm.fileExists(atPath: store.cutoutOpenURL(project: project.id, cutout: $0.id).path) }) {
-                        voiceLevels[entry.index] = VoiceLevels(of: source)
-                    }
-                    // A take that cannot be read or holds no sound leaves the words the whole panel.
-                    if wordCaptions, let parts = try? VoiceSplitter.speechSegments(in: source), let first = parts.first, let last = parts.last {
-                        speech[entry.index] = first.lowerBound...last.upperBound
-                    }
-                }
-            }
-            for sound in panel.sounds {
-                let url = store.soundURL(project: project.id, sound: sound.id)
-                let start = entry.start + max(0, sound.offset)
-                guard fm.fileExists(atPath: url.path), start < total else { continue }
-                // An effect may ring on past its own panel, but not past the end of the video.
-                effects.append(AudioClip(url: url, start: start, maxDuration: total - start, volume: sound.volume))
-            }
-        }
-        var music: AudioClip?
-        if let track = project.music {
-            let url = store.soundURL(project: project.id, sound: track.id)
-            if fm.fileExists(atPath: url.path) {
-                music = AudioClip(url: url, start: 0, maxDuration: total, volume: track.volume)
-            }
-        }
-
         // The sound comes first: under a size limit its size decides how many bytes the picture may take.
-        var sound: URL?
-        if !(voices.isEmpty && effects.isEmpty && music == nil) {
-            let mixed = work.appendingPathComponent("sound.m4a")
-            if try await renderSound(voices: voices, effects: effects, music: music, total: total, to: mixed) {
-                sound = mixed
-            }
-        }
+        let mixed = work.appendingPathComponent("sound.m4a")
+        let heard = try await mix(project: project, store: store, timeline: timeline, work: work, to: mixed)
+        let sound: URL? = heard.made ? mixed : nil
+        let voiceLevels = heard.voiceLevels
+        let speech = heard.speech
         let soundBytes = sound.map(VideoExporter.bytes(of:)) ?? 0
 
         let full = VideoExporter.fitted(shape.size(width: project.width, height: project.height), longSide: maxLongSide)
@@ -280,7 +229,7 @@ public struct VideoExporter: Sendable {
             // so each one moves it half of what is left.
             let reached = attempt == 1 ? 0 : 1 - 0.1 * pow(0.5, Double(attempt - 2))
             let goal = attempt == 1 ? 0.9 : 1 - 0.1 * pow(0.5, Double(attempt - 1))
-            try await writeFrames(project: project, store: store, timeline: timeline, voiceLevels: voiceLevels, speech: speech, layout: layout, bitrate: plan.bitrate, to: silent) { done in
+            try await writeFrames(project: project, store: store, voiceLevels: voiceLevels, speech: speech, layout: layout, bitrate: plan.bitrate, to: silent) { done in
                 progress?(reached + (goal - reached) * done)
             }
             var finished = silent
@@ -312,6 +261,76 @@ public struct VideoExporter: Sendable {
         }
         let best = smallest ?? ExportedVideo(width: full.width, height: full.height, bytes: 0)
         throw SizeLimitError.cannotFit(limit: maxBytes ?? 0, smallest: best.bytes, width: best.width, height: best.height)
+    }
+
+    /// The video's sound alone, as an .m4a file at `output`: every voice as it will play (clean-up, pitch, room,
+    /// volume), the effects and the music. "Play and mix" plays it under the playhead. Returns false, and writes
+    /// nothing, when the project holds no sound.
+    public func mixSound(project: StoryProject, store: ProjectStore, to output: URL) async throws -> Bool {
+        let timeline = project.timeline
+        guard !timeline.isEmpty else { return false }
+        let fm = FileManager.default
+        let work = fm.temporaryDirectory.appendingPathComponent("drawstory-sound-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: work) }
+        try fm.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? fm.removeItem(at: output)
+        return try await mix(project: project, store: store, timeline: timeline, work: work, to: output).made
+    }
+
+    /// Gathers the voices, effects and music and mixes them into `output`. Processed voices are made in `work`.
+    /// Also returns what the pictures need from the takes, by position in `project.panels`, so each take is read
+    /// once: when a talking cut-out's mouth opens, and the stretch in which a voice sounds, for captions that
+    /// show one word at a time.
+    private func mix(project: StoryProject, store: ProjectStore, timeline: [TimelineEntry], work: URL, to output: URL) async throws -> (made: Bool, voiceLevels: [Int: VoiceLevels], speech: [Int: ClosedRange<Double>]) {
+        let fm = FileManager.default
+        let total = project.totalDuration
+        var voices: [AudioClip] = []
+        var effects: [AudioClip] = []
+        var voiceLevels: [Int: VoiceLevels] = [:]
+        var speech: [Int: ClosedRange<Double>] = [:]
+        let wordCaptions = project.showCaptions && project.wordCaptions
+        for entry in timeline {
+            let panel = project.panels[entry.index]
+            if panel.voiceDuration != nil {
+                let source = store.voiceURL(project: project.id, panel: panel.id)
+                if fm.fileExists(atPath: source.path) {
+                    var url = source
+                    if panel.voiceIsProcessed {
+                        let processed = work.appendingPathComponent("\(panel.id.uuidString).m4a")
+                        try VoiceProcessor.render(input: source, effect: panel.voiceEffect, room: panel.voiceRoom, clean: panel.voiceClean, volume: panel.voiceVolume, output: processed)
+                        url = processed
+                    }
+                    // A room goes on sounding into the next panel, as it would in a film, but not past the end of the video.
+                    let ringing = min(entry.duration + panel.voiceRoom.tail, total - entry.start)
+                    voices.append(AudioClip(url: url, start: entry.start, maxDuration: ringing, volume: 1, spoken: entry.duration))
+                    // The effects keep the take's timing, so the take as recorded is loud at the same times.
+                    if let levels = StoryFrames.voiceLevels(of: panel, project: project.id, store: store) {
+                        voiceLevels[entry.index] = levels
+                    }
+                    if wordCaptions, let range = StoryFrames.speech(of: panel, project: project.id, store: store) {
+                        speech[entry.index] = range
+                    }
+                }
+            }
+            for sound in panel.sounds {
+                let url = store.soundURL(project: project.id, sound: sound.id)
+                let start = entry.start + max(0, sound.offset)
+                guard fm.fileExists(atPath: url.path), start < total else { continue }
+                // An effect may ring on past its own panel, but not past the end of the video.
+                effects.append(AudioClip(url: url, start: start, maxDuration: total - start, volume: sound.volume))
+            }
+        }
+        var music: AudioClip?
+        if let track = project.music {
+            let url = store.soundURL(project: project.id, sound: track.id)
+            if fm.fileExists(atPath: url.path) {
+                music = AudioClip(url: url, start: 0, maxDuration: total, volume: track.volume)
+            }
+        }
+        guard !(voices.isEmpty && effects.isEmpty && music == nil) else { return (false, voiceLevels, speech) }
+        let made = try await renderSound(voices: voices, effects: effects, music: music, total: total, to: output)
+        return (made, voiceLevels, speech)
     }
 
     /// The sizes the frames of `project` are painted for in this shape, with `pixels` the video's size after any
@@ -371,7 +390,7 @@ public struct VideoExporter: Sendable {
     /// Encodes the picture without sound. `voiceLevels` holds the take of each panel whose cut-outs talk and `speech`
     /// the stretch in which each voiced panel's take sounds, both by the panel's position in the project.
     /// `progress` goes from 0 to 1.
-    private func writeFrames(project: StoryProject, store: ProjectStore, timeline: [TimelineEntry], voiceLevels: [Int: VoiceLevels], speech: [Int: ClosedRange<Double>], layout: FramePainter.Layout, bitrate: Int, to url: URL, progress: (Double) -> Void) async throws {
+    private func writeFrames(project: StoryProject, store: ProjectStore, voiceLevels: [Int: VoiceLevels], speech: [Int: ClosedRange<Double>], layout: FramePainter.Layout, bitrate: Int, to url: URL, progress: (Double) -> Void) async throws {
         let width = layout.pixelWidth
         let height = layout.pixelHeight
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -398,11 +417,13 @@ public struct VideoExporter: Sendable {
         }
         writer.startSession(atSourceTime: .zero)
 
-        let rate = Double(framesPerSecond)
-        let total = max(project.totalDuration, 0.001)
+        // Every frame comes from `StoryFrames`, which the playhead in the app asks too, so a moment looks the same
+        // under the playhead as in the file.
+        let frames = StoryFrames(project: project, store: store, layout: layout, framesPerSecond: Double(framesPerSecond), voiceLevels: voiceLevels, speech: speech)
+        let count = frames.frameCount
         var frame: Int64 = 0
-
-        func append(_ buffer: CVPixelBuffer) async throws {
+        while frame < count {
+            let buffer = try frames.buffer(frame: frame)
             while !input.isReadyForMoreMediaData {
                 try await Task.sleep(nanoseconds: 2_000_000)
             }
@@ -410,81 +431,8 @@ public struct VideoExporter: Sendable {
                 throw ExportError.writerFailed(writer.error?.localizedDescription ?? "frame \(frame) refused")
             }
             frame += 1
-        }
-
-        if project.titleCard.enabled {
-            let card = try FramePainter.card(project.titleCard, headline: project.headline, layout: layout)
-            let end = Int64((project.leadIn * rate).rounded())
-            while frame < end {
-                try await append(card)
-            }
-        }
-
-        // One scene's background is kept at a time, like a frame's pictures. Panels come in scene order, so each
-        // background is read once.
-        var background: (scene: UUID?, image: CGImage?)?
-        for entry in timeline {
-            let panel = project.panels[entry.index]
-            // A panel that goes without the background does not read it: the next panel of its scene still does.
-            if !panel.withoutBackground, background == nil || background?.scene != panel.sceneID {
-                background = (panel.sceneID, FramePainter.background(of: panel, in: project, store: store))
-            }
-            let behind = panel.withoutBackground ? nil : background?.image
-            let line = project.showCaptions ? panel.text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            let words = project.showCaptions && project.wordCaptions ? CaptionWords.timed(line, duration: entry.duration, speech: speech[entry.index]) : nil
-            let cutoutImages = FramePainter.cutoutImages(of: panel, project: project.id, store: store)
-            let openImages = FramePainter.openImages(of: panel, project: project.id, store: store)
-            let moving = panel.isAnimatedStill
-            // One frame's pictures are kept at a time: a long stop-motion panel would not fit in memory otherwise.
-            var shown = -1
-            var drawing: CGImage?
-            var photo: CGImage?
-            var buffer: CVPixelBuffer?
-            var paintedBubbles: [Bubble] = []
-            var paintedOpen = false
-            var paintedCaption = ""
-            let first = frame
-            let end = Int64(((entry.start + entry.duration) * rate).rounded())
-            let mouth = voiceLevels[entry.index]?.mouthOpen(frames: Int(max(0, end - first)), framesPerSecond: rate, from: Double(first) / rate - entry.start) ?? []
-            while frame < end {
-                let time = Double(frame) / rate - entry.start
-                let index = panel.frameIndex(at: time, fps: project.framesPerSecond)
-                if index != shown {
-                    (drawing, photo) = FramePainter.pictures(of: panel.frames[index], project: project.id, store: store)
-                    shown = index
-                    buffer = nil
-                }
-                // A panel's first video frame can lie a part of a frame before the panel's start, and a bubble that
-                // starts at 0 belongs on it. The hair keeps a video frame that sits exactly on a bubble's start or
-                // end on the right side of it when the subtraction above comes out a little under.
-                let bubbles = panel.bubbles.filter { $0.isVisible(at: max(0, time) + 0.0001) }
-                let open = !mouth.isEmpty && mouth[Int(frame - first)]
-                let caption = words.map { CaptionWords.word(in: $0, at: max(0, time))?.uppercased() ?? "" } ?? line
-                if bubbles != paintedBubbles || open != paintedOpen || caption != paintedCaption {
-                    buffer = nil
-                }
-                // A still picture is painted once and reused until a bubble comes or goes, a mouth opens or closes or
-                // the caption's word changes. A pan, zoom or sliding cut-out needs a new painting for every video frame.
-                if buffer == nil || moving {
-                    let done = entry.duration > 0 ? min(max(time / entry.duration, 0), 1) : 0
-                    let placed = FramePainter.placed(panel.cutouts, images: cutoutImages, open: open ? openImages : [], at: done)
-                    buffer = try FramePainter.frame(background: behind, drawing: drawing, photo: photo, cutouts: placed, bubbles: bubbles, visible: panel.visibleRect(at: done), ofPicture: panel.motion.usesClosePart, blackPage: panel.blackPage, shade: panel.shade(at: time, duration: entry.duration, step: 1 / rate), caption: caption, oneWord: words != nil, headline: project.headline, layout: layout)
-                    paintedBubbles = bubbles
-                    paintedOpen = open
-                    paintedCaption = caption
-                }
-                if let buffer {
-                    try await append(buffer)
-                }
-            }
-            progress(min(1, (entry.start + entry.duration) / total))
-        }
-
-        if project.endCard.enabled {
-            let card = try FramePainter.card(project.endCard, headline: project.headline, layout: layout)
-            let end = Int64((total * rate).rounded())
-            while frame < end {
-                try await append(card)
+            if frame % 15 == 0 || frame == count {
+                progress(min(1, Double(frame) / Double(max(count, 1))))
             }
         }
 
@@ -713,7 +661,7 @@ enum FramePainter {
     /// cut at its edges, so a pan or zoom stays off the bands. The caption goes into the band below the picture,
     /// white on its black: large when it is `oneWord`, smaller and wrapped when it is a whole line. `headline` goes
     /// into the band above, in capitals. Without bands there is no headline and `oneWord` changes nothing.
-    static func frame(background: CGImage? = nil, drawing: CGImage?, photo: CGImage?, cutouts: [Placed] = [], bubbles: [Bubble] = [], visible: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), ofPicture: Bool = false, blackPage: Bool = false, shade: Double = 0, caption: String, oneWord: Bool = false, headline: String = "", layout: Layout) throws -> CVPixelBuffer {
+    static func frame(background: CGImage? = nil, drawing: CGImage?, photo: CGImage?, cutouts: [Placed] = [], bubbles: [Bubble] = [], visible: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), ofPicture: Bool = false, blackPage: Bool = false, shade: Double = 0, from: CGImage? = nil, fromShare: Double = 0, caption: String, oneWord: Bool = false, headline: String = "", layout: Layout) throws -> CVPixelBuffer {
         try paint(layout) { context, full in
             withPage(layout, in: full, context: context) { page in
                 let picture = layout.picture(in: page)
@@ -778,6 +726,14 @@ enum FramePainter {
                     context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: min(shade, 1)))
                     context.fill(page)
                 }
+            }
+            if let from, fromShare > 0 {
+                // A dissolve: the panel before, as it ended, lies over this one and thins out. `from` is a whole
+                // frame without words. It is painted before the caption and the headline, which change with the cut.
+                context.saveGState()
+                context.setAlpha(min(fromShare, 1))
+                context.draw(from, in: full)
+                context.restoreGState()
             }
             if let stage = layout.stage {
                 drawBandTexts(headline: headline, caption: caption, oneWord: oneWord, stage: stage, full: full, context: context)

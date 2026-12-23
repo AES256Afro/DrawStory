@@ -43,6 +43,8 @@ DRAW
 VOICES AND SOUND
 - One voice per panel, or one take for a whole scene, split at the pauses
 - High and low voice effects, a count before recording
+- A playhead over the whole story: drag to any moment, play from there
+- Dissolves between panels, a volume for each voice, and one button that evens the voices out
 - Noise reduction while recording, and a filter that takes steady noise out of a take afterwards
 - Rooms for a voice: hallway, empty factory, old mall, tiled room
 - Trim the silence off a take, or cut a cough out of its middle
@@ -84,7 +86,7 @@ storyboard,comic,animation,stop motion,cartoon,voice,flipbook,drawing,panels,spe
 ## What's new (for an update)
 
 ```
-A notice when an export is done, with where the file is and buttons to share it or save a copy elsewhere. Exports can go to a folder you choose, such as iCloud Drive. A video made to fit each place: picture size, quality and file size, with 8 MB for Discord to start. Noise reduction is on from the start, and "Take out background noise" cleans a take you already have. Rooms for a voice: hallway, empty factory, old mall, tiled room. The Mix tab is now called "Play and mix".
+A playhead in "Play and mix": drag it to any moment and see the video as it is there, then play on from that spot. The voice shows as a wave. Panels can dissolve into each other. Each voice has a volume, and one button makes every voice about as loud. Also new since 0.8: a notice after each export, exports to a folder you choose, a video sized for each place, noise clean-up, rooms for a voice, pinch to zoom the drawing, larger type and buttons.
 ```
 
 ## Other fields

@@ -18,9 +18,9 @@ public enum VoiceProcessor {
     }
 
     /// Writes `input` to `output` (AAC in an .m4a file): steady noise taken out when `clean` is set, then the
-    /// effect's pitch shift, then the room. With a room the file is longer than the take by `room.tail`, so the
-    /// ring can die away. Runs faster than real time and plays nothing.
-    public static func render(input: URL, effect: VoiceEffect, room: VoiceRoom = .none, clean: Bool = false, output: URL) throws {
+    /// effect's pitch shift, then the room, then `volume` times as loud. With a room the file is longer than the
+    /// take by `room.tail`, so the ring can die away. Runs faster than real time and plays nothing.
+    public static func render(input: URL, effect: VoiceEffect, room: VoiceRoom = .none, clean: Bool = false, volume: Double = 1, output: URL) throws {
         let source = try AVAudioFile(forReading: input)
         let format = source.processingFormat
         guard source.length > 0, let take = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(source.length)) else {
@@ -39,6 +39,9 @@ public enum VoiceProcessor {
         if room != .none {
             channels = channels.map { RoomReverb.apply(room, to: $0, sampleRate: format.sampleRate) }
         }
+        if abs(volume - 1) > 0.005 {
+            channels = louder(channels, by: Float(volume))
+        }
 
         let frames = AVAudioFrameCount(channels.map(\.count).min() ?? 0)
         guard frames > 0, let made = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames), let target = made.floatChannelData else {
@@ -51,6 +54,15 @@ public enum VoiceProcessor {
         try? FileManager.default.removeItem(at: output)
         let destination = try AVAudioFile(forWriting: output, settings: VoiceSplitter.aacSettings(for: format), commonFormat: format.commonFormat, interleaved: format.isInterleaved)
         try destination.write(from: made)
+    }
+
+    /// The same sound `gain` times as loud. Where that would pass full level the whole take is held just under
+    /// it, so a quiet take made louder is never clipped.
+    static func louder(_ channels: [[Float]], by gain: Float) -> [[Float]] {
+        let peak = channels.reduce(Float(0)) { most, samples in max(most, samples.reduce(0) { max($0, abs($1)) }) }
+        guard peak > 0 else { return channels }
+        let applied = min(gain, 0.98 / peak)
+        return channels.map { samples in samples.map { $0 * applied } }
     }
 
     /// The same sound higher or lower, at the same speed and length.

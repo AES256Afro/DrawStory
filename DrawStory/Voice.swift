@@ -158,12 +158,12 @@ final class VoicePlayback: NSObject, AVAudioPlayerDelegate {
         }
     }
 
-    func play(url: URL, effect: VoiceEffect, room: VoiceRoom = .none, clean: Bool = false) throws {
+    func play(url: URL, effect: VoiceEffect, room: VoiceRoom = .none, clean: Bool = false, volume: Double = 1) throws {
         stop()
         var source = url
-        if effect != .normal || room != .none || clean {
+        if effect != .normal || room != .none || clean || abs(volume - 1) > 0.005 {
             let processed = FileManager.default.temporaryDirectory.appendingPathComponent("voice-preview.m4a")
-            try VoiceProcessor.render(input: url, effect: effect, room: room, clean: clean, output: processed)
+            try VoiceProcessor.render(input: url, effect: effect, room: room, clean: clean, volume: volume, output: processed)
             source = processed
         }
         let session = AVAudioSession.sharedInstance()

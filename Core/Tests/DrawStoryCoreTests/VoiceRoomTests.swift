@@ -41,8 +41,8 @@ final class VoiceRoomTests: XCTestCase {
         XCTAssertTrue(later.voiceClean)
     }
 
-    func testTheFormatIsSevenBecauseAnOlderVersionWouldDropTheRoom() {
-        XCTAssertEqual(StoryProject.currentFormat, 7)
+    func testTheFormatIsAtLeastSevenBecauseAnOlderVersionWouldDropTheRoom() {
+        XCTAssertGreaterThanOrEqual(StoryProject.currentFormat, 7)
     }
 
     func testEveryRoomHasANameAndOnlyNoRoomHasNoTail() {

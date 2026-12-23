@@ -509,6 +509,12 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
     /// True when steady background noise is taken out of the voice (`NoiseCleaner`) when it is played and in the
     /// video. The take itself is kept as recorded, so this can be turned off again.
     public var voiceClean: Bool
+    /// How loud the voice plays next to how it was recorded: 1 is as recorded, 2 twice the level. Kept inside
+    /// `Panel.volumes`. The take itself is kept as recorded.
+    public var voiceVolume: Double
+    /// The panel's picture comes up out of the last picture of the panel before it, over its first
+    /// `Panel.fadeLength` seconds: a dissolve where there would be a cut. The first panel has nothing to come out of.
+    public var dissolveIn: Bool
     /// How long a panel with one frame shows when it has no voice.
     public var stillDuration: Double
     /// The panel's drawings in playing order. Never empty after `normalize()`.
@@ -556,6 +562,8 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
         self.fadeOut = false
         self.voiceRoom = .none
         self.voiceClean = false
+        self.voiceVolume = 1
+        self.dissolveIn = false
         self.id = id
         self.sceneID = sceneID
         self.text = text
@@ -591,17 +599,32 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
         fadeOut = try c.decodeIfPresent(Bool.self, forKey: .fadeOut) ?? false
         voiceRoom = try c.decodeIfPresent(VoiceRoom.self, forKey: .voiceRoom) ?? .none
         voiceClean = try c.decodeIfPresent(Bool.self, forKey: .voiceClean) ?? false
+        let volume = try c.decodeIfPresent(Double.self, forKey: .voiceVolume) ?? 1
+        voiceVolume = volume.isFinite ? min(max(volume, Panel.volumes.lowerBound), Panel.volumes.upperBound) : 1
+        dissolveIn = try c.decodeIfPresent(Bool.self, forKey: .dissolveIn) ?? false
     }
+
+    /// The quietest and the loudest a voice can be set, as a factor on its recorded level: 12 dB down to 12 dB up.
+    public static let volumes: ClosedRange<Double> = 0.25...4
 
     /// True when the voice is not played as it was recorded: the exporter and the players then render it first.
     public var voiceIsProcessed: Bool {
-        voiceEffect != .normal || voiceRoom != .none || voiceClean
+        voiceEffect != .normal || voiceRoom != .none || voiceClean || abs(voiceVolume - 1) > 0.005
     }
 
-    /// True when the picture changes between video frames even though the drawing does not: a pan or zoom, or a sliding cut-out.
+    /// True when the picture changes between video frames even though the drawing does not: a pan or zoom, a
+    /// sliding cut-out, a fade or a dissolve.
     public var isAnimatedStill: Bool {
         // A close-up shows one part for its whole length, so its picture does not change either.
-        (motion != .none && motion != .closeUp) || fadeIn || fadeOut || cutouts.contains { $0.moves }
+        (motion != .none && motion != .closeUp) || fadeIn || fadeOut || dissolveIn || cutouts.contains { $0.moves }
+    }
+
+    /// How much of the panel before still shows over this one `time` seconds in: 1 at the cut, 0 once the
+    /// dissolve is over. A panel that also fades in from black does that and does not dissolve.
+    public func dissolveShare(at time: Double, duration: Double) -> Double {
+        guard dissolveIn, !fadeIn, duration > 0 else { return 0 }
+        let length = min(Panel.fadeLength, duration / 2)
+        return min(max(1 - max(time, 0) / length, 0), 1)
     }
 
     /// How long a fade takes, in seconds. A panel too short for it fades over half its own length, so a fade in
@@ -702,7 +725,7 @@ public struct StoryProject: Codable, Identifiable, Equatable, Sendable {
     // loop, talking cut-outs, scene backgrounds, the video's shape, the headline) when they save. Sync and restore
     // leave a file with a higher number alone, so the number has to go up whenever an older version would lose
     // something.
-    public static let currentFormat = 7
+    public static let currentFormat = 8
 
     public var formatVersion: Int
     public var id: UUID
