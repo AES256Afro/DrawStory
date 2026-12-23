@@ -8,70 +8,128 @@ import UIKit
 
 struct DrawingToolbar: View {
     var editor: EditorModel
+    /// Quick and Draw can give the page the whole screen and paint. The scene background editor cannot.
+    var canExpand = false
+    @State private var settingsShown = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // The brushes get a row of their own: seven of them beside the other tools are wider than the
+            // The brushes get rows of their own: seven of them beside the other tools are wider than the
             // drawing on an 11-inch iPad. Labels never shorten to "Pe...".
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { brushes(ToolKind.brushes) }
+                HStack(spacing: 8) { ToolButtons(editor: editor, kinds: ToolKind.brushes) }
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) { brushes(Array(ToolKind.brushes.prefix(4))) }
-                    HStack(spacing: 8) { brushes(Array(ToolKind.brushes.dropFirst(4))) }
+                    HStack(spacing: 8) { ToolButtons(editor: editor, kinds: Array(ToolKind.brushes.prefix(4))) }
+                    HStack(spacing: 8) { ToolButtons(editor: editor, kinds: Array(ToolKind.brushes.dropFirst(4))) }
+                }
+            }
+            if canExpand {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { ToolButtons(editor: editor, kinds: ToolKind.paints) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) { ToolButtons(editor: editor, kinds: Array(ToolKind.paints.prefix(3))) }
+                        HStack(spacing: 8) { ToolButtons(editor: editor, kinds: Array(ToolKind.paints.dropFirst(3))) }
+                    }
                 }
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    tools
+                    ToolButtons(editor: editor, kinds: otherTools)
+                    undoRedo
                     Spacer(minLength: 8)
-                    inks
+                    WidthDots(editor: editor)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) { tools }
-                    HStack(spacing: 8) { inks }
+                    HStack(spacing: 8) { ToolButtons(editor: editor, kinds: otherTools) }
+                    HStack(spacing: 8) {
+                        undoRedo
+                        WidthDots(editor: editor)
+                    }
+                }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    InkSwatches(editor: editor, own: true)
+                    InkPickerButton(editor: editor).padding(.leading, 4)
+                    settingsButton.padding(.leading, 4)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 4) {
+                        InkSwatches(editor: editor, own: false)
+                        InkPickerButton(editor: editor).padding(.leading, 4)
+                        settingsButton.padding(.leading, 4)
+                    }
+                    HStack(spacing: 4) { InkSwatches(editor: editor, own: true, standard: false) }
                 }
             }
         }
     }
 
-    private func brushes(_ kinds: [ToolKind]) -> some View {
-        ForEach(kinds, id: \.self) { kind in
-            Button { editor.toolKind = kind } label: { Text(kind.rawValue).fixedSize() }
-                .buttonStyle(FlatButtonStyle(kind: editor.toolKind == kind ? .dark : .plain))
-        }
+    private var otherTools: [ToolKind] {
+        ToolKind.others + ToolKind.shapes + (canExpand ? [.fill] : [])
     }
 
-    @ViewBuilder private var tools: some View {
-        ForEach(ToolKind.others, id: \.self) { kind in
-            Button { editor.toolKind = kind } label: { Text(kind.rawValue).fixedSize() }
-                .buttonStyle(FlatButtonStyle(kind: editor.toolKind == kind ? .dark : .plain))
-        }
+    @ViewBuilder private var undoRedo: some View {
         Button { editor.undo() } label: { Text("Undo").fixedSize() }
             .buttonStyle(FlatButtonStyle())
+            .disabled(!editor.canUndo)
         Button { editor.redo() } label: { Text("Redo").fixedSize() }
             .buttonStyle(FlatButtonStyle())
+            .disabled(!editor.canRedo)
+        if canExpand {
+            Button { editor.drawingExpanded.toggle() } label: { Text("Full screen").fixedSize() }
+                .buttonStyle(FlatButtonStyle())
+                .accessibilityLabel("Full screen: show only the tools and the page")
+        }
     }
 
-    @ViewBuilder private var inks: some View {
-        ForEach(EditorModel.palette.indices, id: \.self) { index in
-            Button { editor.colorIndex = index } label: {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color(uiColor: EditorModel.palette[index]))
-                    .frame(width: 30, height: 30)
-                    // The white ink needs an edge to be seen on the white bar; the other inks keep their plain square.
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(index == EditorModel.palette.count - 1 ? Theme.lineStrong : Color.clear, lineWidth: 1))
-                    .padding(5)
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(editor.colorIndex == index ? Theme.ink : Color.clear, lineWidth: 2))
+    /// Opens the open brush's settings over the page. In full screen they are in the column beside it.
+    private var settingsButton: some View {
+        Button { settingsShown = true } label: { Text("Brush settings").fixedSize() }
+            .buttonStyle(FlatButtonStyle())
+            .popover(isPresented: $settingsShown) {
+                ScrollView {
+                    BrushSettings(editor: editor, paints: canExpand)
+                        .padding(16)
+                }
+                .frame(width: 320)
+                .frame(maxHeight: 620)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(EditorModel.paletteNames[index])
+    }
+}
+
+/// A button for each of some tools. The chosen tool is dark. While a shape, Fill or the eraser is the tool, the
+/// brush whose ink and settings it takes is marked too.
+struct ToolButtons: View {
+    var editor: EditorModel
+    var kinds: [ToolKind]
+    var fill = false
+
+    var body: some View {
+        ForEach(kinds, id: \.self) { kind in
+            Button { editor.choose(kind) } label: { fill ? AnyView(Text(kind.rawValue)) : AnyView(Text(kind.rawValue).fixedSize()) }
+                .buttonStyle(FlatButtonStyle(kind: look(of: kind), fill: fill))
         }
+    }
+
+    private func look(of kind: ToolKind) -> FlatButtonStyle.Kind {
+        if editor.toolKind == kind { return .dark }
+        let takes = editor.toolKind.outline != nil || editor.toolKind == .fill
+        return takes && editor.settingsKind == kind ? .accent : .plain
+    }
+}
+
+/// The three quick widths of the open brush.
+struct WidthDots: View {
+    var editor: EditorModel
+
+    var body: some View {
         ForEach(EditorModel.widthNames.indices, id: \.self) { index in
-            Button { editor.widthIndex = index } label: {
+            Button { editor.chooseWidth(index) } label: {
                 Circle()
                     .fill(Theme.ink)
                     .frame(width: CGFloat(6 + index * 6), height: CGFloat(6 + index * 6))
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                     .background(Color.white)
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(editor.widthIndex == index ? Theme.ink : Theme.line, lineWidth: editor.widthIndex == index ? 2 : 1))
             }
@@ -81,9 +139,262 @@ struct DrawingToolbar: View {
     }
 }
 
+/// The six standard inks and the colors picked for this project, newest first. A long press on one of the
+/// project's own offers to take it out.
+struct InkSwatches: View {
+    var editor: EditorModel
+    var own: Bool
+    var standard = true
+
+    var body: some View {
+        if standard {
+            ForEach(EditorModel.palette.indices, id: \.self) { index in
+                Button { editor.chooseInk(index) } label: {
+                    // The white ink needs an edge to be seen on the white bar; the other inks keep their plain square.
+                    swatch(Color(uiColor: EditorModel.palette[index]), edged: index == EditorModel.palette.count - 1, chosen: editor.customInk == nil && editor.colorIndex == index)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(EditorModel.paletteNames[index])
+            }
+        }
+        if own {
+            if standard, !editor.project.palette.isEmpty {
+                Rectangle().fill(Theme.line).frame(width: 1, height: 30).padding(.horizontal, 4)
+            }
+            ForEach(editor.project.palette, id: \.self) { color in
+                Button { editor.chooseInk(color) } label: {
+                    swatch(Color(red: color.red, green: color.green, blue: color.blue, opacity: color.alpha), edged: true, chosen: editor.customInk?.matches(color) == true)
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button(role: .destructive) { editor.forgetInk(color) } label: { Text("Take this color out") }
+                }
+                .accessibilityLabel(Text(verbatim: "Project color \(color.hex)"))
+            }
+        }
+    }
+
+    private func swatch(_ color: Color, edged: Bool, chosen: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 4)
+            .fill(color)
+            .frame(width: 30, height: 30)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(edged ? Theme.lineStrong : Color.clear, lineWidth: 1))
+            .padding(5)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(chosen ? Theme.ink : Color.clear, lineWidth: 2))
+            // A swatch is 40 pt across. The rows are 44 pt high, so the height makes up the touch target.
+            .frame(height: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+/// The open brush's settings: size and opacity for every brush, and for a paint brush its flow, spread and grain,
+/// what the Pencil's pressure changes, the paper, a steady hand and the mirror.
+struct BrushSettings: View {
+    var editor: EditorModel
+    /// False where only the line brushes are offered.
+    var paints = true
+    var fontSize: CGFloat = 15
+
+    var body: some View {
+        let kind = editor.settingsKind
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: kind.rawValue)
+                .font(.brand(17, .semibold))
+                .foregroundStyle(Theme.ink)
+            sizeGauge(kind)
+            if kind != .eraser {
+                let opacity = editor.opacity(of: kind)
+                StepGauge(title: "Opacity", value: percent(opacity), share: opacity, fontSize: fontSize, canLess: opacity > 0.101, canMore: opacity < 0.999,
+                          less: { editor.setOpacity(stepped(opacity, by: -0.1), of: kind) }, more: { editor.setOpacity(stepped(opacity, by: 0.1), of: kind) })
+            }
+            if let medium = kind.medium {
+                paintGauges(editor.paintBrush(medium))
+            }
+            if paints {
+                CheckBox(isOn: editor.mirror, label: "Mirror: draw on both halves") { editor.mirror.toggle() }
+            }
+            if editor.brushIsChanged(kind) {
+                Button { editor.resetBrush(kind) } label: { Text("Back to how the brush comes") }
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: fontSize, fill: true))
+            }
+        }
+    }
+
+    /// Size goes up and down by a fifth each step, so a fine brush and a wide one both take about as many steps.
+    private func sizeGauge(_ kind: ToolKind) -> some View {
+        let size = editor.size(of: kind), range = editor.sizes(of: kind)
+        let share = log(size / range.lowerBound) / log(range.upperBound / range.lowerBound)
+        return StepGauge(title: "Size", value: size < 10 ? String(format: "%.1f", size) : "\(Int(size.rounded()))", share: Double(share), fontSize: fontSize,
+                         canLess: size > range.lowerBound + 0.01, canMore: size < range.upperBound - 0.01,
+                         less: { editor.setSize(size / 1.2, of: kind) }, more: { editor.setSize(size * 1.2, of: kind) })
+    }
+
+    @ViewBuilder private func paintGauges(_ brush: PaintBrush) -> some View {
+        if brush.medium != .eraser {
+            StepGauge(title: "Flow: how fast it builds up", value: percent(brush.flow), share: brush.flow, fontSize: fontSize, canLess: brush.flow > 0.051, canMore: brush.flow < 0.999,
+                      less: { change(brush) { $0.flow = stepped(brush.flow, by: -0.1) } }, more: { change(brush) { $0.flow = stepped(brush.flow, by: 0.1) } })
+            StepGauge(title: "Spread: how far the marks scatter", value: percent(brush.spread), share: brush.spread, fontSize: fontSize, canLess: brush.spread > 0.001, canMore: brush.spread < 0.999,
+                      less: { change(brush) { $0.spread = stepped(brush.spread, by: -0.1) } }, more: { change(brush) { $0.spread = stepped(brush.spread, by: 0.1) } })
+        }
+        if brush.medium == .charcoal || brush.medium == .pastel || brush.medium == .paint || brush.medium == .airbrush {
+            StepGauge(title: "Grain: how much paper shows", value: percent(brush.grain), share: brush.grain, fontSize: fontSize, canLess: brush.grain > 0.001, canMore: brush.grain < 0.999,
+                      less: { change(brush) { $0.grain = stepped(brush.grain, by: -0.1) } }, more: { change(brush) { $0.grain = stepped(brush.grain, by: 0.1) } })
+            Text("Paper")
+                .font(.brand(14))
+                .foregroundStyle(Theme.mute)
+            HStack(spacing: 6) {
+                ForEach(PaperGrain.allCases, id: \.self) { paper in
+                    Button { editor.setPaper(paper) } label: { Text(paper.label) }
+                        .buttonStyle(FlatButtonStyle(kind: editor.paper == paper ? .dark : .plain, height: 44, fontSize: 14, fill: true))
+                }
+            }
+        }
+        CheckBox(isOn: brush.pressureSize, label: "Pressing harder makes it wider") { change(brush) { $0.pressureSize.toggle() } }
+        CheckBox(isOn: brush.pressureOpacity, label: "Pressing harder makes it more solid") { change(brush) { $0.pressureOpacity.toggle() } }
+        StepGauge(title: "Steady hand", value: percent(editor.steady), share: editor.steady, fontSize: fontSize, canLess: editor.steady > 0.001, canMore: editor.steady < 0.999,
+                  less: { editor.setSteady(stepped(editor.steady, by: -0.1)) }, more: { editor.setSteady(stepped(editor.steady, by: 0.1)) })
+    }
+
+    private func change(_ brush: PaintBrush, _ edit: (inout PaintBrush) -> Void) {
+        var changed = brush
+        edit(&changed)
+        editor.setPaintBrush(changed)
+    }
+
+    private func percent(_ value: Double) -> String {
+        "\(Int((value * 100).rounded())) %"
+    }
+
+    /// Rounded to the step, so ten steps down from 100 percent land on 0 and not just above it.
+    private func stepped(_ value: Double, by step: Double) -> Double {
+        ((value + step) / abs(step)).rounded() * abs(step)
+    }
+}
+
+/// The tools down one side of the page while it has the whole screen: every brush, the other tools, the open
+/// brush's settings and the colors.
+struct StudioColumn: View {
+    var editor: EditorModel
+    private let two = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Button { editor.drawingExpanded = false } label: { Text("Back to normal") }
+                    .buttonStyle(FlatButtonStyle(kind: .dark, fill: true))
+                    .accessibilityLabel("Back to normal: show the controls and the strip again")
+                HStack(spacing: 6) {
+                    Button { editor.undo() } label: { Text("Undo") }
+                        .buttonStyle(FlatButtonStyle(fill: true))
+                        .disabled(!editor.canUndo)
+                    Button { editor.redo() } label: { Text("Redo") }
+                        .buttonStyle(FlatButtonStyle(fill: true))
+                        .disabled(!editor.canRedo)
+                }
+                SectionLabel("Line")
+                LazyVGrid(columns: two, spacing: 6) { ToolButtons(editor: editor, kinds: ToolKind.brushes, fill: true) }
+                SectionLabel("Paint")
+                LazyVGrid(columns: two, spacing: 6) { ToolButtons(editor: editor, kinds: ToolKind.paints, fill: true) }
+                SectionLabel("Tools")
+                LazyVGrid(columns: two, spacing: 6) { ToolButtons(editor: editor, kinds: ToolKind.others + ToolKind.shapes + [.fill], fill: true) }
+                SectionLabel("Brush")
+                BrushSettings(editor: editor)
+                SectionLabel("Color")
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 4)], alignment: .leading, spacing: 4) {
+                    InkSwatches(editor: editor, own: true)
+                }
+                InkPickerButton(editor: editor)
+            }
+            .padding(14)
+        }
+        .frame(width: 280)
+        .background(Color.white)
+    }
+}
+
+/// "More colors": opens the system's color picker on the pen's color. The pen follows the picker while it is
+/// open, and the color it closes on is kept with the project.
+struct InkPickerButton: View {
+    var editor: EditorModel
+    @State private var picker = InkPicker()
+
+    var body: some View {
+        Button { picker.open(editor: editor) } label: { Text("More colors").fixedSize() }
+            .buttonStyle(FlatButtonStyle())
+            .background(InkPickerAnchor(picker: picker))
+    }
+}
+
+/// A view of UIKit's under the button, for the picker to point its arrow at.
+private struct InkPickerAnchor: UIViewRepresentable {
+    var picker: InkPicker
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        picker.anchor = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        picker.anchor = view
+    }
+}
+
+/// Shows `UIColorPickerViewController` from UIKit. The picker is a view controller of UIKit's and closes itself
+/// for its eyedropper, which takes a color from anywhere on the screen.
+@MainActor
+final class InkPicker: NSObject, UIColorPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
+    weak var anchor: UIView?
+    private weak var editor: EditorModel?
+    private var picked: InkColor?
+
+    func open(editor: EditorModel) {
+        guard let anchor, var top = anchor.window?.rootViewController else { return }
+        while let over = top.presentedViewController { top = over }
+        self.editor = editor
+        picked = nil
+        let picker = UIColorPickerViewController()
+        picker.title = "Pen color"
+        picker.supportsAlpha = true
+        picker.selectedColor = editor.inkColor
+        picker.delegate = self
+        picker.modalPresentationStyle = .popover
+        picker.popoverPresentationController?.sourceView = anchor
+        picker.popoverPresentationController?.sourceRect = anchor.bounds
+        picker.presentationController?.delegate = self
+        top.present(picker, animated: true)
+    }
+
+    func colorPickerViewController(_ viewController: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool) {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return }
+        let ink = InkColor(red: red, green: green, blue: blue, alpha: alpha)
+        picked = ink
+        editor?.chooseInk(ink, keep: false)
+    }
+
+    func colorPickerViewControllerDidFinish(_ viewController: UIColorPickerViewController) {
+        keep()
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        keep()
+    }
+
+    /// Both ways of closing can report, so the second one finds nothing left to keep.
+    private func keep() {
+        guard let ink = picked else { return }
+        picked = nil
+        editor?.chooseInk(ink)
+    }
+}
+
 /// The page: the open frame's photo, the frame before it shown faintly, and the drawing on top, one layer of it live.
 struct CanvasArea: View {
     var editor: EditorModel
+    /// Quick is the one-drawing-a-panel screen: it shows at most the one frame before, never the frame after.
+    var quick = false
     @Environment(AppSettings.self) private var settings
     /// How many times larger than fitted the drawing is shown, and how far the page's corner lies outside the view.
     @State private var zoom: CGFloat = 1
@@ -112,8 +423,19 @@ struct CanvasArea: View {
                 }
             }
             .overlay {
-                if showsFrameBefore, let onion = editor.onionImage {
-                    follow(Image(uiImage: onion).resizable().opacity(0.2))
+                if editor.editingBackground != nil {
+                    // A scene's background is drawn against the scene's first panel, in that panel's own colors.
+                    if let onion = editor.onionImage {
+                        follow(Image(uiImage: onion).resizable().opacity(0.2))
+                    }
+                } else {
+                    // The furthest frame first, so the nearest lies on top. Each one further back is fainter.
+                    ForEach(Array(editor.onionEarlier.prefix(quick ? 1 : 3).enumerated()).reversed(), id: \.offset) { place, earlier in
+                        follow(Image(uiImage: earlier).renderingMode(.template).resizable().foregroundStyle(Theme.onionBefore).opacity(CanvasArea.onionFaintness[min(place, 2)]))
+                    }
+                    if !quick, let later = editor.onionLater {
+                        follow(Image(uiImage: later).renderingMode(.template).resizable().foregroundStyle(Theme.onionAfter).opacity(CanvasArea.onionFaintness[0]))
+                    }
                 }
             }
             .overlay {
@@ -131,6 +453,17 @@ struct CanvasArea: View {
                     tapToUndo: settings.tapToUndo,
                     onChange: { token, drawing in editor.drawingChanged(drawing, token: token) },
                     onCanvas: { canvas, token in editor.canvasShows(canvas, token: token) },
+                    ownTool: editor.usesOwnTool,
+                    onToolDrag: { phase, point in editor.toolDrag(phase, at: point) },
+                    onToolTap: { point, reach in editor.toolTap(at: point, reach: reach) },
+                    paints: editor.paintsPixels,
+                    onPaint: { phase, samples in editor.paintTouch(phase, samples) },
+                    onToolUse: { began in editor.toolUse(began: began) },
+                    canUndo: editor.canUndo,
+                    canRedo: editor.canRedo,
+                    onUndo: { editor.undo() },
+                    onRedo: { editor.redo() },
+                    onPencilTap: { editor.toggleEraser() },
                     fitRequest: fitRequest,
                     onView: { zoom, pan in
                         // The canvas reports on every step of a pinch. Only a real change redraws the layers.
@@ -140,6 +473,12 @@ struct CanvasArea: View {
                         }
                     }
                 )
+            }
+            .overlay {
+                // The open layer's pixels, when it is a paint layer: over the layers under it, under those above.
+                if let paint = editor.activePaint {
+                    follow(PaintLayerView(surface: paint, tick: editor.paintTick))
+                }
             }
             .overlay {
                 if let above = editor.layersAbove {
@@ -178,8 +517,36 @@ struct CanvasArea: View {
                     follow(TallGuide(share: Double(editor.exportSize.width) / Double(editor.project.width)))
                 }
             }
+            .overlay {
+                GeometryReader { geo in
+                    ToolOverlay(editor: editor, scale: geo.size.width / editor.canvasSize.width * zoom, pan: pan)
+                }
+            }
             .clipped()
             .overlay(Rectangle().strokeBorder(Theme.lineStrong, lineWidth: 1))
+            .overlay {
+                if settings.guides != .none {
+                    follow(PageGuideLines(guides: settings.guides))
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                ToolNote(editor: editor).padding(8)
+            }
+            .overlay(alignment: .top) {
+                // What the kind of project asks for on this panel, until something is drawn on it.
+                if editor.editingBackground == nil, !editor.currentPanel.hint.isEmpty, editor.currentIsEmpty, editor.currentPanel.cutouts.isEmpty, editor.currentPanel.bubbles.isEmpty {
+                    Text(editor.currentPanel.hint)
+                        .font(.brand(16))
+                        .foregroundStyle(Theme.mute)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.white)
+                        .overlay(Rectangle().strokeBorder(Theme.line, lineWidth: 1))
+                        .padding(12)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if zoom > 1.01 {
                     // The way back to the whole page. A double tap cannot be it: with a finger it would draw two dots.
@@ -198,6 +565,9 @@ struct CanvasArea: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+
+    /// How strongly a faint frame shows: the nearest one, the one beyond it, and the third.
+    static let onionFaintness: [Double] = [0.3, 0.18, 0.1]
 
     /// Moves and sizes a picture with the drawing when the page is zoomed. It never takes a touch from the canvas.
     private func follow<V: View>(_ view: V) -> some View {
@@ -220,6 +590,207 @@ struct CanvasArea: View {
             .clipped()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// What Select and the shape tools show over the drawing: the loop being drawn, the line or shape being pulled
+/// out, and the box round the picked strokes with its handles.
+struct ToolOverlay: View {
+    var editor: EditorModel
+    /// Points on the screen for one canvas unit, and how far the page's corner lies outside the view.
+    var scale: CGFloat
+    var pan: CGPoint
+
+    private func place(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x * scale - pan.x, y: point.y * scale - pan.y)
+    }
+
+    private func canvasPoint(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: (point.x + pan.x) / max(scale, 0.0001), y: (point.y + pan.y) / max(scale, 0.0001))
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if editor.lasso.count > 1 {
+                dashed(Path { $0.addLines(editor.lasso.map(place)) })
+            }
+            if let draft = editor.shapeDraft, let outline = editor.toolKind.outline {
+                Path { $0.addLines(SelectionGeometry.outline(outline, from: draft.from, to: draft.to, spacing: 10).map(place)) }
+                    .stroke(Color(uiColor: editor.inkColor), style: StrokeStyle(lineWidth: max(editor.shapeWidth * scale, 1), lineCap: .round, lineJoin: .round))
+                    .allowsHitTesting(false)
+            }
+            if let selection = editor.selection {
+                picked(selection)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .coordinateSpace(name: ToolOverlay.space)
+    }
+
+    private static let space = "page"
+
+    /// A dashed dark line on a white one, so it shows on a white page, a black page and over any ink.
+    private func dashed(_ path: Path) -> some View {
+        ZStack {
+            path.stroke(Color.white, lineWidth: 3)
+            path.stroke(Theme.ink, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+        }
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private func picked(_ selection: StrokeSelection) -> some View {
+        let change = editor.selectionChange
+        let box = selection.bounds
+        let corners = [CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY), CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)]
+            .map { place($0.applying(change)) }
+        let middle = place(CGPoint(x: box.midX, y: box.midY).applying(change))
+        let turnHandle = turnPlace(corners: corners, middle: middle)
+
+        if !change.isIdentity, let picture = selection.picture {
+            // The strokes are off the canvas while the finger holds them. Their picture stands in, changed the
+            // way the strokes will be.
+            let onScreen = change
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                .concatenating(CGAffineTransform(translationX: -pan.x, y: -pan.y))
+            Canvas { context, _ in
+                context.concatenate(onScreen)
+                context.draw(Image(uiImage: picture), in: selection.pictureFrame)
+            }
+            .allowsHitTesting(false)
+        }
+        dashed(Path { path in
+            path.addLines(corners)
+            path.closeSubpath()
+            path.move(to: turnHandle.from)
+            path.addLine(to: turnHandle.at)
+        })
+        ForEach(corners.indices, id: \.self) { index in
+            handle(round: false)
+                .position(corners[index])
+                .gesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .named(ToolOverlay.space))
+                        .onChanged { editor.resizeSelection(from: canvasPoint($0.startLocation), to: canvasPoint($0.location)) }
+                        .onEnded { _ in editor.commitSelectionChange() }
+                )
+                .accessibilityLabel("Corner. Drag to make the picked lines larger or smaller.")
+        }
+        handle(round: true)
+            .position(turnHandle.at)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named(ToolOverlay.space))
+                    .onChanged { editor.turnSelection(from: canvasPoint($0.startLocation), to: canvasPoint($0.location)) }
+                    .onEnded { _ in editor.commitSelectionChange() }
+            )
+            .accessibilityLabel("Drag to turn the picked lines.")
+    }
+
+    /// Where the handle for turning stands: 34 points out from the middle of the box's top side, or out from the
+    /// bottom side when that would put it off the top of the page.
+    private func turnPlace(corners: [CGPoint], middle: CGPoint) -> (from: CGPoint, at: CGPoint) {
+        func out(_ a: CGPoint, _ b: CGPoint) -> (from: CGPoint, at: CGPoint) {
+            let side = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+            let away = CGPoint(x: side.x - middle.x, y: side.y - middle.y)
+            let length = max(hypot(away.x, away.y), 0.001)
+            return (side, CGPoint(x: side.x + away.x / length * 34, y: side.y + away.y / length * 34))
+        }
+        let top = out(corners[0], corners[1])
+        return top.at.y < 16 ? out(corners[2], corners[3]) : top
+    }
+
+    /// A handle is drawn 14 points across and takes a touch 44 points across.
+    private func handle(round: Bool) -> some View {
+        Group {
+            if round {
+                Circle().fill(Color.white).overlay(Circle().strokeBorder(Theme.ink, lineWidth: 2))
+            } else {
+                Rectangle().fill(Color.white).overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: 2))
+            }
+        }
+        .frame(width: 14, height: 14)
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+    }
+}
+
+/// The line under the page for Select and the shape tools: what the tool does, or what can be done with the
+/// picked strokes.
+/// Lines over the page that help place a drawing. They are never part of a picture or a video.
+struct PageGuideLines: View {
+    var guides: PageGuides
+
+    var body: some View {
+        Canvas { context, size in
+            var path = Path()
+            func line(_ from: CGPoint, _ to: CGPoint) {
+                path.move(to: from)
+                path.addLine(to: to)
+            }
+            switch guides {
+            case .none:
+                break
+            case .thirds:
+                for share in [1.0 / 3, 2.0 / 3] {
+                    line(CGPoint(x: size.width * share, y: 0), CGPoint(x: size.width * share, y: size.height))
+                    line(CGPoint(x: 0, y: size.height * share), CGPoint(x: size.width, y: size.height * share))
+                }
+            case .phone:
+                // What a phone app lays over a short: its header at the top, the title and the sound's name at
+                // the bottom, its buttons down the right edge.
+                line(CGPoint(x: 0, y: size.height * 0.1), CGPoint(x: size.width, y: size.height * 0.1))
+                line(CGPoint(x: 0, y: size.height * 0.78), CGPoint(x: size.width, y: size.height * 0.78))
+                line(CGPoint(x: size.width * 0.86, y: 0), CGPoint(x: size.width * 0.86, y: size.height))
+            }
+            context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 1.5, dash: [8, 6]))
+        }
+    }
+}
+
+struct ToolNote: View {
+    var editor: EditorModel
+
+    var body: some View {
+        if let selection = editor.selection {
+            HStack(spacing: 6) {
+                Text(verbatim: selection.indices.count == 1 ? "1 line picked" : "\(selection.indices.count) lines picked")
+                    .font(.brand(15))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize()
+                    .padding(.horizontal, 6)
+                Button { editor.flipSelection() } label: { Text("Flip").fixedSize() }
+                    .buttonStyle(FlatButtonStyle())
+                Button { editor.duplicateSelection() } label: { Text("Copy").fixedSize() }
+                    .buttonStyle(FlatButtonStyle())
+                Button { editor.deleteSelection() } label: { Text("Delete").fixedSize() }
+                    .buttonStyle(FlatButtonStyle())
+                Button { editor.clearSelection() } label: { Text("Let go").fixedSize() }
+                    .buttonStyle(FlatButtonStyle(kind: .dark))
+            }
+            .padding(6)
+            .background(Color.white)
+            .overlay(Rectangle().strokeBorder(Theme.lineStrong, lineWidth: 1))
+        } else if let hint {
+            Text(hint)
+                .font(.brand(15))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 36)
+                .background(Color.white)
+                .overlay(Rectangle().strokeBorder(Theme.lineStrong, lineWidth: 1))
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var hint: String? {
+        switch editor.toolKind {
+        case .select: return "Draw a loop round lines, or tap one, to pick them."
+        case .line: return "Drag on the page for a straight line."
+        case .box: return "Drag on the page from one corner of the box to the other."
+        case .oval: return "Drag on the page from one corner of the oval to the other."
+        case .fill: return "Tap an area to fill it with the color. Lines hold the paint in."
+        case .charcoal, .pastel, .oil, .paint, .airbrush, .smudge:
+            return "\(editor.toolKind.rawValue), on paint layer \(editor.activeLayer + 1) of \(editor.layers.count)."
+        default: return nil
+        }
     }
 }
 
@@ -313,6 +884,8 @@ struct TallGuide: View {
 /// drawing hand does not cover; tall screens put the controls underneath.
 struct WorkLayout<Main: View, Side: View, Footer: View>: View {
     @Environment(AppSettings.self) private var settings
+    /// True shows the main part alone, without the controls beside or under it.
+    var expanded = false
     @ViewBuilder var main: Main
     @ViewBuilder var side: Side
     /// Controls that stay in view under the others however many those are, such as Next panel. The others
@@ -321,7 +894,9 @@ struct WorkLayout<Main: View, Side: View, Footer: View>: View {
 
     var body: some View {
         GeometryReader { geo in
-            if geo.size.width >= geo.size.height {
+            if expanded {
+                main
+            } else if geo.size.width >= geo.size.height {
                 HStack(spacing: 0) {
                     if settings.leftHanded {
                         column.frame(width: 300)
@@ -374,8 +949,8 @@ struct WorkLayout<Main: View, Side: View, Footer: View>: View {
 }
 
 extension WorkLayout where Footer == EmptyView {
-    init(@ViewBuilder main: () -> Main, @ViewBuilder side: () -> Side) {
-        self.init(main: main, side: side, footer: { EmptyView() })
+    init(expanded: Bool = false, @ViewBuilder main: () -> Main, @ViewBuilder side: () -> Side) {
+        self.init(expanded: expanded, main: main, side: side, footer: { EmptyView() })
     }
 }
 
@@ -437,7 +1012,7 @@ struct VoiceControls: View {
                     Button("Trim silence") { editor.trimVoice() }
                         .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     if editor.canUndoTrim {
-                        Button("Undo trim") { editor.undoTrim() }
+                        Button("Take as recorded") { editor.undoTrim() }
                             .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     }
                 }
@@ -454,6 +1029,19 @@ struct VoiceControls: View {
                 Button { editor.cutSheetShown = true } label: { Text("Cut a part out").fixedSize() }
                     .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     .disabled(editor.recorder.isRecording)
+                // These make a new take of another length, so they sit with the cuts and "Undo trim" takes them back.
+                HStack(spacing: 8) {
+                    Button { editor.remakeVoice(speed: 0.8) } label: { Text("Slower") }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                        .accessibilityLabel("Make the take slower at the same pitch")
+                    Button { editor.remakeVoice(speed: 1.25) } label: { Text("Faster") }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                        .accessibilityLabel("Make the take faster at the same pitch")
+                    Button { editor.remakeVoice(backwards: true) } label: { Text("Backwards").fixedSize() }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                        .accessibilityLabel("Turn the take back to front")
+                }
+                .disabled(editor.recorder.isRecording)
             }
 
             SectionLabel("Voice")
@@ -477,12 +1065,37 @@ struct VoiceRoomControls: View {
     var body: some View {
         // Nothing to put in a room until the panel has a voice.
         if editor.currentPanel.voiceDuration != nil {
+            SectionLabel("Sound")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                ForEach(VoiceSound.allCases, id: \.self) { sound in
+                    Button { editor.setSound(sound) } label: { Text(sound.label) }
+                        .buttonStyle(FlatButtonStyle(kind: editor.currentPanel.voiceSound == sound ? .dark : .plain, height: 44, fontSize: fontSize, fill: true))
+                }
+            }
+            toneSettings
             SectionLabel("Room")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                 ForEach(VoiceRoom.allCases, id: \.self) { room in
                     Button { editor.setRoom(room) } label: { Text(room.label).fixedSize() }
                         .buttonStyle(FlatButtonStyle(kind: editor.currentPanel.voiceRoom == room ? .dark : .plain, height: 44, fontSize: fontSize, fill: true))
                 }
+            }
+            if editor.currentPanel.voiceRoom != .none {
+                roomSettings
+            }
+            if editor.project.panels.filter({ $0.sceneID == editor.currentPanel.sceneID }).count > 1 {
+                Button {
+                    let changed = editor.useRoomOnScene()
+                    editor.message = changed == 0 ? "Every panel of this scene already has this room." : "\(changed) other \(changed == 1 ? "panel" : "panels") of this scene now \(changed == 1 ? "has" : "have") this room, its settings and this distance."
+                } label: { Text("Use this room on the whole scene") }
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: fontSize, fill: true))
+                    .accessibilityLabel("Give every panel of this scene this panel's room, room settings and distance")
+            }
+            if editor.currentPanel.voiceIsProcessed {
+                // The quickest way to hear what the settings do: the same take with none of them.
+                Button { editor.playVoice(asRecorded: true) } label: { Text(editor.playback.isPlaying ? "Stop" : "Play it as recorded") }
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: fontSize, fill: true))
+                    .disabled(editor.recorder.isRecording)
             }
             CheckBox(isOn: editor.currentPanel.voiceClean, label: "Take out background noise") {
                 editor.setVoiceClean(!editor.currentPanel.voiceClean)
@@ -491,6 +1104,125 @@ struct VoiceRoomControls: View {
                 .font(.brand(14))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+extension VoiceRoomControls {
+    /// How strong the room is, how long it rings and how bright it is, each with a gauge and a step either way.
+    @ViewBuilder fileprivate var roomSettings: some View {
+        let mix = editor.currentPanel.roomMix
+        StepGauge(title: "How much of the room", value: "\(Int((mix.amount * 100).rounded())) %", share: mix.amount / Panel.roomAmounts.upperBound, fontSize: fontSize,
+                  canLess: mix.amount > Panel.roomAmounts.lowerBound + 0.001, canMore: mix.amount < Panel.roomAmounts.upperBound - 0.001,
+                  less: { step(mix, amount: -0.1) }, more: { step(mix, amount: 0.1) })
+        StepGauge(title: "How long it rings", value: "\(Int((mix.tail * 100).rounded())) %", share: (mix.tail - Panel.roomTails.lowerBound) / (Panel.roomTails.upperBound - Panel.roomTails.lowerBound), fontSize: fontSize,
+                  canLess: mix.tail > Panel.roomTails.lowerBound + 0.001, canMore: mix.tail < Panel.roomTails.upperBound - 0.001,
+                  less: { step(mix, tail: -0.25) }, more: { step(mix, tail: 0.25) })
+        StepGauge(title: "Dull or bright", value: toneName(mix.tone), share: (mix.tone + 1) / 2, fontSize: fontSize, lessLabel: "Duller", moreLabel: "Brighter",
+                  canLess: mix.tone > Panel.roomTones.lowerBound + 0.001, canMore: mix.tone < Panel.roomTones.upperBound - 0.001,
+                  less: { step(mix, tone: -0.25) }, more: { step(mix, tone: 0.25) })
+        if mix != .standard {
+            Button { editor.setRoomMix(.standard) } label: { Text("Back to the room as built") }
+                .buttonStyle(FlatButtonStyle(height: 44, fontSize: fontSize, fill: true))
+        }
+    }
+
+    /// Bass, treble and how far away the voice is, each with a gauge and a step either way.
+    @ViewBuilder fileprivate var toneSettings: some View {
+        let tone = editor.currentPanel.voiceTone
+        StepGauge(title: "Bass", value: shelfName(tone.bass), share: (tone.bass + 1) / 2, fontSize: fontSize,
+                  canLess: tone.bass > -0.999, canMore: tone.bass < 0.999,
+                  less: { editor.setTone(VoiceTone(bass: stepped(tone.bass, by: -0.25), treble: tone.treble, distance: tone.distance)) },
+                  more: { editor.setTone(VoiceTone(bass: stepped(tone.bass, by: 0.25), treble: tone.treble, distance: tone.distance)) })
+        StepGauge(title: "Treble", value: shelfName(tone.treble), share: (tone.treble + 1) / 2, fontSize: fontSize,
+                  canLess: tone.treble > -0.999, canMore: tone.treble < 0.999,
+                  less: { editor.setTone(VoiceTone(bass: tone.bass, treble: stepped(tone.treble, by: -0.25), distance: tone.distance)) },
+                  more: { editor.setTone(VoiceTone(bass: tone.bass, treble: stepped(tone.treble, by: 0.25), distance: tone.distance)) })
+        StepGauge(title: "How far away", value: distanceName(tone.distance), share: tone.distance, fontSize: fontSize, lessLabel: "Closer", moreLabel: "Further",
+                  canLess: tone.distance > 0.001, canMore: tone.distance < 0.999,
+                  less: { editor.setTone(VoiceTone(bass: tone.bass, treble: tone.treble, distance: stepped(tone.distance, by: -0.25))) },
+                  more: { editor.setTone(VoiceTone(bass: tone.bass, treble: tone.treble, distance: stepped(tone.distance, by: 0.25))) })
+    }
+
+    private func stepped(_ value: Double, by step: Double) -> Double {
+        ((value + step) / abs(step)).rounded() * abs(step)
+    }
+
+    private func shelfName(_ value: Double) -> String {
+        let dB = Int((value * VoiceTone.shelf).rounded())
+        return dB == 0 ? "As recorded" : (dB > 0 ? "+\(dB) dB" : "\(dB) dB")
+    }
+
+    private func distanceName(_ distance: Double) -> String {
+        switch Int((distance * 4).rounded()) {
+        case 0: return "Close"
+        case 1: return "A few steps"
+        case 2: return "Across the room"
+        case 3: return "Down the street"
+        default: return "Far off"
+        }
+    }
+
+    private func step(_ mix: RoomMix, amount: Double = 0, tail: Double = 0, tone: Double = 0) {
+        // Rounded to the step, so ten steps down from 100 percent land on 0 and not just above it.
+        func stepped(_ value: Double, by step: Double) -> Double { step == 0 ? value : ((value + step) / abs(step)).rounded() * abs(step) }
+        editor.setRoomMix(RoomMix(amount: stepped(mix.amount, by: amount), tail: stepped(mix.tail, by: tail), tone: stepped(mix.tone, by: tone)))
+    }
+
+    private func toneName(_ tone: Double) -> String {
+        let steps = Int((abs(tone) * 4).rounded())
+        if steps == 0 { return "As built" }
+        return tone < 0 ? "Duller, \(steps) of 4" : "Brighter, \(steps) of 4"
+    }
+}
+
+/// One setting with a name, its value on a bar, and a step down and a step up.
+struct StepGauge: View {
+    var title: String
+    var value: String
+    /// How full the bar is, 0 to 1.
+    var share: Double
+    var fontSize: CGFloat = 15
+    var lessLabel = "Less"
+    var moreLabel = "More"
+    var canLess = true
+    var canMore = true
+    var less: () -> Void
+    var more: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.brand(14))
+                .foregroundStyle(Theme.mute)
+            HStack(spacing: 6) {
+                Button(action: less) { Text(lessLabel).fixedSize() }
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: fontSize))
+                    .disabled(!canLess)
+                    .accessibilityLabel("\(title): \(lessLabel)")
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(Color.white)
+                        Rectangle().fill(Theme.accent).frame(width: geo.size.width * min(max(share, 0), 1))
+                        Text(verbatim: value)
+                            .font(.brand(fontSize, .semibold))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(height: 44)
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.lineStrong, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .accessibilityElement()
+                .accessibilityLabel(title)
+                .accessibilityValue(value)
+                Button(action: more) { Text(moreLabel).fixedSize() }
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: fontSize))
+                    .disabled(!canMore)
+                    .accessibilityLabel("\(title): \(moreLabel)")
+            }
         }
     }
 }

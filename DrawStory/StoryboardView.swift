@@ -244,7 +244,7 @@ struct StoryboardView: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 8) {
-                TextField("What happens here", text: Binding(get: { panel.text }, set: { editor.setText($0, at: index) }), axis: .vertical)
+                TextField(panel.hint.isEmpty ? "What happens here" : panel.hint, text: Binding(get: { panel.text }, set: { editor.setText($0, at: index) }), axis: .vertical)
                     .lineLimit(2...3)
                     .font(.brand(16))
                     .foregroundStyle(Theme.ink)
@@ -286,6 +286,10 @@ struct StoryboardView: View {
                         } else if !panel.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             // Only without a take: replacing a recorded voice is asked about first, in Script.
                             Button("Have the iPad speak the text") { Task { await editor.speakText(at: index) } }
+                        }
+                        if panel.voiceDuration == nil, panel.frames.count == 1 {
+                            Button("Show half a second longer") { editor.changeStillLength(by: 0.5, at: index) }
+                            Button("Show half a second shorter") { editor.changeStillLength(by: -0.5, at: index) }
                         }
                         Button("Delete panel", role: .destructive) { panelToDelete = panel.id }
                     } label: {

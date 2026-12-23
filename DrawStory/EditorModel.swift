@@ -39,11 +39,55 @@ enum ToolKind: String, CaseIterable {
     case fountain = "Fountain pen"
     case fine = "Fine line"
     case eraser = "Eraser"
-    /// Circle strokes to pick them up, then drag them. This is how a placed stamp is moved.
+    /// Circle strokes or tap one to pick them, then move, resize, turn, flip, copy or delete them. This is how a
+    /// placed stamp is moved.
     case select = "Select"
+    /// Drawn from where the finger goes down to where it lifts, in the ink of the brush used last.
+    case line = "Line"
+    case box = "Box"
+    case oval = "Oval"
+    /// The paint brushes. They are the app's own and put pixels on a paint layer, not strokes.
+    case charcoal = "Charcoal"
+    case pastel = "Soft pastel"
+    case oil = "Oil"
+    case paint = "Paint"
+    case airbrush = "Airbrush"
+    case smudge = "Smudge"
+    /// Fills the area around a tap with the pen's color, on a paint layer.
+    case fill = "Fill"
 
     static let brushes: [ToolKind] = [.pen, .pencil, .marker, .crayon, .watercolor, .fountain, .fine]
+    static let paints: [ToolKind] = [.charcoal, .pastel, .oil, .paint, .airbrush, .smudge]
     static let others: [ToolKind] = [.eraser, .select]
+    static let shapes: [ToolKind] = [.line, .box, .oval]
+
+    /// What a paint brush is in the painting engine. nil for every other tool.
+    var medium: PaintMedium? {
+        switch self {
+        case .charcoal: return .charcoal
+        case .pastel: return .pastel
+        case .oil: return .oil
+        case .paint: return .paint
+        case .airbrush: return .airbrush
+        case .smudge: return .smudge
+        default: return nil
+        }
+    }
+
+    /// The outline a shape tool draws. nil for every other tool.
+    var outline: SelectionGeometry.Outline? {
+        switch self {
+        case .line: return .line
+        case .box: return .box
+        case .oval: return .oval
+        default: return nil
+        }
+    }
+
+    /// True for the tools the app handles itself. PencilKit neither draws nor selects while one is chosen.
+    var isOwnTool: Bool {
+        self == .select || outline != nil || medium != nil || self == .fill
+    }
 
     /// PencilKit's ink for a brush. nil for the eraser and Select.
     var ink: PKInkingTool.InkType? {
@@ -55,7 +99,7 @@ enum ToolKind: String, CaseIterable {
         case .watercolor: return .watercolor
         case .fountain: return .fountainPen
         case .fine: return .monoline
-        case .eraser, .select: return nil
+        case .eraser, .select, .line, .box, .oval, .charcoal, .pastel, .oil, .paint, .airbrush, .smudge, .fill: return nil
         }
     }
 
@@ -73,8 +117,27 @@ enum ToolKind: String, CaseIterable {
         case .fine: return [1.5, 2.5, 4]
         case .eraser: return [16, 36, 72]
         case .select: return [0, 0, 0]
+        // A shape takes its line from the brush used last.
+        case .line, .box, .oval, .fill: return ToolKind.pen.widths
+        case .charcoal, .pastel, .oil, .paint, .airbrush, .smudge:
+            // Half, the whole and twice the width the brush comes with.
+            let comes = CGFloat(PaintBrush.standard(medium ?? .paint).size)
+            return [comes / 2, comes, comes * 2]
         }
     }
+}
+
+/// Strokes picked with Select, to move, resize, turn, flip, copy or delete.
+struct StrokeSelection: Equatable {
+    /// Their places in the open layer's drawing.
+    var indices: [Int]
+    /// The box around them, in canvas units.
+    var bounds: CGRect
+    /// A picture of them alone, shown moving while a finger moves, resizes or turns them. The strokes themselves
+    /// change when the finger lifts.
+    var picture: UIImage?
+    /// Where that picture lies, in canvas units.
+    var pictureFrame: CGRect
 }
 
 /// One open project: the selected panel and frame, its drawing, its voice, and saving.
@@ -93,12 +156,14 @@ final class EditorModel: Identifiable {
     private(set) var onionImage: UIImage?
     /// The photo of that same earlier frame, when it has one. Stop motion lines up against it.
     private(set) var onionPhoto: UIImage?
-    /// Whether the frame before shows faintly under the one being drawn. A choice for this iPad, kept between launches.
-    private(set) var onionShown = UserDefaults.standard.object(forKey: "draw.onion") as? Bool ?? true
+    /// Whether any frame before shows faintly under the one being drawn.
+    var onionShown: Bool { onionBefore > 0 }
     /// The open frame's own photo.
     private(set) var photoImage: UIImage?
     /// Small pictures by frame id. A panel's picture is its first frame's.
     private(set) var thumbnails: [UUID: UIImage] = [:]
+    /// When the project was last written to disk in this sitting. nil until something changed.
+    private(set) var savedAt: Date?
     private(set) var microphoneDenied = false
     /// The screen the library was opened from, so its Back button returns there.
     private(set) var libraryReturn: AppTab = .draw
@@ -138,9 +203,44 @@ final class EditorModel: Identifiable {
     /// Counts changes to the open frame's history, so lists of it refresh.
     private(set) var historyChanges = 0
     var tab: AppTab = .quick
-    var toolKind: ToolKind = .pen
-    var colorIndex = 0
-    var widthIndex = 1
+    /// True while Quick or Draw shows only the tools and the page, as large as the screen allows. Not kept between launches.
+    var drawingExpanded = false
+    private(set) var toolKind: ToolKind = .pen
+    private(set) var colorIndex = 0
+    /// Each line brush's own width in canvas units and how solid its ink is, and each paint brush as it is set.
+    /// Kept for this iPad between launches.
+    private(set) var lineSizes: [ToolKind: CGFloat] = EditorModel.savedNumbers("brush.size.").mapValues { CGFloat($0) }
+    private(set) var lineOpacities: [ToolKind: Double] = EditorModel.savedNumbers("brush.opacity.")
+    private(set) var paintBrushes: [PaintMedium: PaintBrush] = EditorModel.savedPaintBrushes()
+    /// The paper charcoal and pastel catch on, and how much a paint stroke is steadied, 0 to 1. Kept for this iPad.
+    private(set) var paper = PaperGrain(rawValue: UserDefaults.standard.string(forKey: "draw.paper") ?? "") ?? .fine
+    private(set) var steady = min(max(UserDefaults.standard.double(forKey: "draw.steady"), 0), 1)
+    /// True while what is drawn is also drawn turned over on the other half of the page.
+    var mirror = false
+    /// Counts up whenever the open paint layer's pixels change, so the page shows them.
+    private(set) var paintTick = 0
+    /// The brush used last. A line or a shape is drawn in its ink.
+    private(set) var lastBrush: ToolKind = .pen
+    /// The paint brush used last. A shape on a paint layer is painted with it.
+    private(set) var lastPaint: ToolKind = .charcoal
+    /// A color picked beyond the standard inks. nil while one of the standard inks is the pen's color.
+    private(set) var customInk: InkColor?
+    /// The strokes picked with Select.
+    private(set) var selection: StrokeSelection?
+    /// What a finger is doing to the selection right now, in canvas units. Applied to the strokes when it lifts.
+    private(set) var selectionChange = CGAffineTransform.identity
+    /// The loop being drawn round strokes with Select, in canvas units.
+    private(set) var lasso: [CGPoint] = []
+    /// The line or shape being pulled out, in canvas units.
+    private(set) var shapeDraft: (from: CGPoint, to: CGPoint)?
+    /// How many frames before the open one show faintly, 0 to 3, and whether the frame after does. Choices for
+    /// this iPad, kept between launches.
+    private(set) var onionBefore = EditorModel.savedOnionBefore()
+    private(set) var onionAfter = UserDefaults.standard.bool(forKey: "draw.onionAfter")
+    /// The drawings of the frames before the open one, nearest first, as many as `onionBefore` asks for.
+    private(set) var onionEarlier: [UIImage] = []
+    /// The drawing of the frame after the open one.
+    private(set) var onionLater: UIImage?
     var message: String?
     let recorder = VoiceRecorder()
     let playback = VoicePlayback()
@@ -172,6 +272,28 @@ final class EditorModel: Identifiable {
     private(set) var layersAbove: UIImage?
     @ObservationIgnored private weak var canvas: PKCanvasView?
     @ObservationIgnored private var canvasToken: UUID?
+    @ObservationIgnored private var dragStart: CGPoint?
+    @ObservationIgnored private var dragMoves = false
+    /// True while a drawing made by one of the app's own tools is being put on the canvas.
+    @ObservationIgnored private var ownChange = false
+    /// The whole drawing as it was before the picked strokes were taken off the canvas, while a finger moves,
+    /// resizes or turns them. Their picture is shown in their place until the finger lifts.
+    @ObservationIgnored private var lifted: PKDrawing?
+    /// The drawings Undo goes back to, oldest first, and the ones it has stepped back from. Both are for the
+    /// frame and layer that are open and start empty when another comes up.
+    @ObservationIgnored private var undoSteps: [DrawingStep] = []
+    @ObservationIgnored private var redoSteps: [DrawingStep] = []
+    /// The paint stroke the finger or the Pencil is making, and where the steadied tip is.
+    @ObservationIgnored private var paintStroke: PaintStroke?
+    @ObservationIgnored private var steadied: PaintSample?
+    private(set) var canUndo = false
+    private(set) var canRedo = false
+    /// True while Undo or Redo puts an earlier drawing back. That is not a new step.
+    @ObservationIgnored private var restoring = false
+    /// Whether a PencilKit tool is on the page right now, and whether this use of it has been given its step.
+    @ObservationIgnored private var toolInUse = false
+    @ObservationIgnored private var useHasStep = false
+    static let mostUndoSteps = 60
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var dirty = false
     @ObservationIgnored private var pendingTake: URL?
@@ -308,13 +430,259 @@ final class EditorModel: Identifiable {
         return frames[min(selectedFrame, frames.count - 1)]
     }
 
-    var tool: PKTool {
-        let color = EditorModel.palette[colorIndex]
-        let width = toolKind.widths[widthIndex]
-        if let ink = toolKind.ink {
-            return PKInkingTool(ink, color: color, width: EditorModel.clamp(width, to: ink.validWidthRange))
+    /// The pen's color: a color picked for the project, or one of the standard inks.
+    var inkColor: UIColor {
+        if let customInk {
+            return UIColor(red: customInk.red, green: customInk.green, blue: customInk.blue, alpha: customInk.alpha)
         }
-        return toolKind == .eraser ? PKEraserTool(.bitmap, width: width) : PKLassoTool()
+        return EditorModel.palette[colorIndex]
+    }
+
+    /// The line a shape is drawn with, in canvas units: the chosen width of the brush used last.
+    var shapeWidth: CGFloat {
+        if openLayerIsPaint { return size(of: lastPaint) }
+        let ink = lastBrush.ink ?? .pen
+        return EditorModel.clamp(size(of: lastBrush), to: ink.validWidthRange)
+    }
+
+    var tool: PKTool {
+        // While one of the app's own tools is chosen PencilKit does not draw. It still needs a tool, and the
+        // brush used last is the one a shape is drawn in.
+        let kind = toolKind.isOwnTool ? lastBrush : toolKind
+        if let ink = kind.ink {
+            let color = inkColor
+            return PKInkingTool(ink, color: color.withAlphaComponent(color.cgColor.alpha * opacity(of: kind)), width: EditorModel.clamp(size(of: kind), to: ink.validWidthRange))
+        }
+        return PKEraserTool(.bitmap, width: size(of: .eraser))
+    }
+
+    /// Picks a tool. A paint brush and Fill need a paint layer under them, a line brush and Select a line layer:
+    /// the frame's top layer of the right kind is opened, or one is added over the open layer.
+    func choose(_ kind: ToolKind) {
+        if kind != .select { clearSelection() }
+        lasso = []
+        shapeDraft = nil
+        if kind.medium != nil || kind == .fill {
+            guard editingBackground == nil else {
+                message = "Paint brushes work on a panel's frames. A scene's background is drawn with the line brushes."
+                return
+            }
+            // Fill colors what the lines enclose, so a layer added for it goes under them.
+            guard openLayer(paint: true, under: kind == .fill) else { return }
+            if kind.medium != nil { lastPaint = kind }
+        } else if kind.ink != nil || kind == .select {
+            guard openLayer(paint: false) else { return }
+            if kind.ink != nil { lastBrush = kind }
+        }
+        toolKind = kind
+    }
+
+    /// Opens the frame's top layer of the kind asked for, adding one when the frame has none. False when it has
+    /// none and is full.
+    private func openLayer(paint: Bool, under: Bool = false) -> Bool {
+        if openLayerIsPaint == paint { return true }
+        if let index = layers.indices.last(where: { layers[$0].isPaint == paint && !layers[$0].hidden }) ?? layers.indices.last(where: { layers[$0].isPaint == paint }) {
+            selectLayer(index)
+            return true
+        }
+        guard canAddLayer else {
+            message = paint
+                ? "This frame has \(FrameLayers.most) layers and none of them is a paint layer. Merge or delete one in Draw, then pick the brush again."
+                : "This frame has \(FrameLayers.most) layers and none of them is a line layer. Merge or delete one in Draw, then pick the brush again."
+            return false
+        }
+        addLayer(paint: paint, under: under)
+        return true
+    }
+
+    /// True when the layer on the canvas is a paint layer.
+    var openLayerIsPaint: Bool {
+        layers.indices.contains(activeLayer) && layers[activeLayer].isPaint
+    }
+
+    /// The pixels of the layer on the canvas, when it is a paint layer.
+    var activePaint: PaintSurface? {
+        layers.indices.contains(activeLayer) ? layers[activeLayer].paint : nil
+    }
+
+    /// True while the app handles the touches on the page itself: Select, a shape, Fill, a paint brush, and the
+    /// eraser on a paint layer.
+    var usesOwnTool: Bool {
+        toolKind.isOwnTool || (toolKind == .eraser && openLayerIsPaint)
+    }
+
+    /// True while the tool paints pixels: the stroke then starts where the finger lands.
+    var paintsPixels: Bool {
+        openLayerIsPaint && (toolKind.medium != nil || toolKind == .eraser)
+    }
+
+    /// After another layer came onto the canvas: a brush that cannot draw on its kind gives way to the brush used
+    /// last that can.
+    private func toolFollowsLayer() {
+        if openLayerIsPaint, toolKind.ink != nil || toolKind == .select {
+            toolKind = lastPaint
+        } else if !openLayerIsPaint, toolKind.medium != nil || toolKind == .fill {
+            toolKind = lastBrush
+        }
+    }
+
+    // MARK: Brush settings
+
+    /// The brush whose settings show and whose ink a shape takes: the chosen brush or the eraser, and otherwise
+    /// the brush used last on the kind of layer that is open.
+    var settingsKind: ToolKind {
+        if toolKind.ink != nil || toolKind.medium != nil || toolKind == .eraser { return toolKind }
+        return openLayerIsPaint ? lastPaint : lastBrush
+    }
+
+    /// The narrowest and widest a brush can be set, in canvas units.
+    func sizes(of kind: ToolKind) -> ClosedRange<CGFloat> {
+        if kind.medium != nil { return CGFloat(PaintBrush.sizes.lowerBound)...CGFloat(PaintBrush.sizes.upperBound) }
+        if let ink = kind.ink { return ink.validWidthRange }
+        return 6...160
+    }
+
+    func size(of kind: ToolKind) -> CGFloat {
+        if let medium = kind.medium { return CGFloat(paintBrush(medium).size) }
+        return EditorModel.clamp(lineSizes[kind] ?? kind.widths[1], to: sizes(of: kind))
+    }
+
+    func setSize(_ value: CGFloat, of kind: ToolKind) {
+        let size = EditorModel.clamp(value, to: sizes(of: kind))
+        if let medium = kind.medium {
+            var brush = paintBrush(medium)
+            brush.size = Double(size)
+            setPaintBrush(brush)
+        } else {
+            lineSizes[kind] = size
+            UserDefaults.standard.set(Double(size), forKey: "brush.size." + kind.rawValue)
+        }
+    }
+
+    /// How solid a line brush's ink is, 0.1 to 1. A paint brush keeps its own opacity (`paintBrush`).
+    func opacity(of kind: ToolKind) -> Double {
+        if let medium = kind.medium { return paintBrush(medium).opacity }
+        return min(max(lineOpacities[kind] ?? 1, 0.1), 1)
+    }
+
+    func setOpacity(_ value: Double, of kind: ToolKind) {
+        if let medium = kind.medium {
+            var brush = paintBrush(medium)
+            brush.opacity = value
+            setPaintBrush(PaintBrush(medium: medium, size: brush.size, opacity: value, flow: brush.flow, spread: brush.spread, grain: brush.grain, pressureSize: brush.pressureSize, pressureOpacity: brush.pressureOpacity))
+        } else {
+            let opacity = min(max(value, 0.1), 1)
+            lineOpacities[kind] = opacity
+            UserDefaults.standard.set(opacity, forKey: "brush.opacity." + kind.rawValue)
+        }
+    }
+
+    func paintBrush(_ medium: PaintMedium) -> PaintBrush {
+        paintBrushes[medium] ?? .standard(medium)
+    }
+
+    /// Keeps a paint brush as it is now set. Its numbers are brought inside their limits.
+    func setPaintBrush(_ brush: PaintBrush) {
+        let kept = PaintBrush(medium: brush.medium, size: brush.size, opacity: brush.opacity, flow: brush.flow, spread: brush.spread, grain: brush.grain, pressureSize: brush.pressureSize, pressureOpacity: brush.pressureOpacity)
+        paintBrushes[kept.medium] = kept
+        if let data = try? JSONEncoder().encode(kept) {
+            UserDefaults.standard.set(data, forKey: "paint.brush." + kept.medium.rawValue)
+        }
+    }
+
+    /// Puts a brush back to how it comes.
+    func resetBrush(_ kind: ToolKind) {
+        if let medium = kind.medium {
+            paintBrushes[medium] = nil
+            UserDefaults.standard.removeObject(forKey: "paint.brush." + medium.rawValue)
+        } else {
+            lineSizes[kind] = nil
+            lineOpacities[kind] = nil
+            UserDefaults.standard.removeObject(forKey: "brush.size." + kind.rawValue)
+            UserDefaults.standard.removeObject(forKey: "brush.opacity." + kind.rawValue)
+        }
+    }
+
+    /// True when a brush is not as it comes.
+    func brushIsChanged(_ kind: ToolKind) -> Bool {
+        if let medium = kind.medium { return paintBrush(medium) != .standard(medium) }
+        return lineSizes[kind] != nil || lineOpacities[kind] != nil
+    }
+
+    /// Which of the brush's three quick widths is set, if it is one of them.
+    var widthIndex: Int? {
+        let kind = settingsKind
+        return kind.widths.firstIndex { abs($0 - size(of: kind)) < 0.05 }
+    }
+
+    func chooseWidth(_ index: Int) {
+        let kind = settingsKind
+        guard kind.widths.indices.contains(index) else { return }
+        setSize(kind.widths[index], of: kind)
+    }
+
+    func setPaper(_ paper: PaperGrain) {
+        self.paper = paper
+        UserDefaults.standard.set(paper.rawValue, forKey: "draw.paper")
+    }
+
+    func setSteady(_ value: Double) {
+        steady = min(max(value, 0), 1)
+        UserDefaults.standard.set(steady, forKey: "draw.steady")
+    }
+
+    private static func savedNumbers(_ prefix: String) -> [ToolKind: Double] {
+        var found: [ToolKind: Double] = [:]
+        for kind in ToolKind.allCases {
+            if let value = UserDefaults.standard.object(forKey: prefix + kind.rawValue) as? Double, value.isFinite {
+                found[kind] = value
+            }
+        }
+        return found
+    }
+
+    private static func savedPaintBrushes() -> [PaintMedium: PaintBrush] {
+        var found: [PaintMedium: PaintBrush] = [:]
+        for medium in PaintMedium.allCases {
+            if let data = UserDefaults.standard.data(forKey: "paint.brush." + medium.rawValue), let brush = try? JSONDecoder().decode(PaintBrush.self, from: data), brush.medium == medium {
+                found[medium] = brush
+            }
+        }
+        return found
+    }
+
+    /// The pen's color as the painting engine takes it.
+    var paintColor: InkColor {
+        if let customInk { return customInk }
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 1
+        EditorModel.palette[colorIndex].getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return InkColor(red: red, green: green, blue: blue, alpha: alpha)
+    }
+
+    /// Picks one of the standard inks.
+    func chooseInk(_ index: Int) {
+        guard EditorModel.palette.indices.contains(index) else { return }
+        colorIndex = index
+        customInk = nil
+    }
+
+    /// Picks any color for the pen. `keep` also puts it with the project's own colors, newest first. The color
+    /// picker passes through many colors on the way to one, and only the one it closes on is kept.
+    func chooseInk(_ color: InkColor, keep: Bool = true) {
+        customInk = color
+        guard keep else { return }
+        let kept = InkColor.remembering(color, in: project.palette)
+        if kept != project.palette {
+            project.palette = kept
+            persist()
+        }
+    }
+
+    /// Takes a color out of the project's own colors.
+    func forgetInk(_ color: InkColor) {
+        project.palette.removeAll { $0.matches(color) }
+        if customInk?.matches(color) == true { customInk = nil }
+        persist()
     }
 
     private static func clamp(_ value: CGFloat, to range: ClosedRange<CGFloat>) -> CGFloat {
@@ -328,7 +696,52 @@ final class EditorModel: Identifiable {
     func drawingChanged(_ new: PKDrawing, token: UUID) {
         // PencilKit also reports after the canvas was handed a drawing. That is not an edit and must not cause a save.
         guard token == drawingToken, new != drawing else { return }
+        // The canvas is without the picked strokes for as long as a finger holds them. That is not the drawing.
+        guard lifted == nil else { return }
+        // A stroke or the eraser changed the drawing: the places of the picked strokes no longer hold.
+        if !ownChange { clearSelection() }
+        if !restoring {
+            // The eraser reports many times while it rubs. All of one rub is one step.
+            if ownChange || !(toolInUse && useHasStep) {
+                undoSteps.append(.lines(drawing))
+                if undoSteps.count > EditorModel.mostUndoSteps { undoSteps.removeFirst() }
+            }
+            if toolInUse, !ownChange { useHasStep = true }
+            redoSteps.removeAll()
+            canUndo = true
+            canRedo = false
+        }
+        let before = drawing
         drawing = new
+        saveSoon()
+        if mirror, !ownChange, !restoring {
+            mirrorNewStrokes(since: before)
+        }
+    }
+
+    /// With the mirror on, every stroke a line brush just added is added again turned over on the other half of
+    /// the page. The copies belong to the same step, so one Undo takes both away.
+    private func mirrorNewStrokes(since before: PKDrawing) {
+        guard let canvas, canvasToken == drawingToken else { return }
+        let now = drawing.strokes
+        // Only strokes added at the end: the eraser and Undo change or remove strokes, which is not mirrored.
+        guard now.count > before.strokes.count else { return }
+        let flip = CGAffineTransform(scaleX: -1, y: 1).concatenating(CGAffineTransform(translationX: canvasSize.width, y: 0))
+        let copies: [PKStroke] = now[before.strokes.count...].map { stroke in
+            PKStroke(ink: stroke.ink, path: stroke.path, transform: stroke.transform.concatenating(flip), mask: nil, randomSeed: stroke.randomSeed)
+        }
+        let both = PKDrawing(strokes: now + copies)
+        // Not a step of its own: `restoring` keeps this change out of the steps.
+        restoring = true
+        ownChange = true
+        canvas.drawing = both
+        drawing = both
+        ownChange = false
+        restoring = false
+    }
+
+    /// Marks the open frame as changed and saves it once nothing more has changed for a moment.
+    private func saveSoon() {
         dirty = true
         saveTask?.cancel()
         saveTask = Task { [weak self] in
@@ -343,12 +756,166 @@ final class EditorModel: Identifiable {
         canvasToken = token
     }
 
+    /// PencilKit says when a pen or the eraser goes down on the page and when it lifts.
+    func toolUse(began: Bool) {
+        toolInUse = began
+        if began { useHasStep = false }
+    }
+
+    /// Undo and Redo are the app's own. PencilKit keeps a history too, but it loses its place as soon as a
+    /// drawing is handed to the canvas, which Select and the shape tools do on every change.
     func undo() {
-        canvas?.undoManager?.undo()
+        clearSelection()
+        guard let canvas, canvasToken == drawingToken, let step = undoSteps.popLast() else { return }
+        switch step {
+        case .lines(let earlier):
+            redoSteps.append(.lines(drawing))
+            restore(earlier, on: canvas)
+        case .paint(let rect, let before, _):
+            activePaint?.put(before, in: rect)
+            redoSteps.append(step)
+            paintChanged()
+        }
+        canUndo = !undoSteps.isEmpty
+        canRedo = !redoSteps.isEmpty
     }
 
     func redo() {
-        canvas?.undoManager?.redo()
+        clearSelection()
+        guard let canvas, canvasToken == drawingToken, let step = redoSteps.popLast() else { return }
+        switch step {
+        case .lines(let later):
+            undoSteps.append(.lines(drawing))
+            restore(later, on: canvas)
+        case .paint(let rect, _, let after):
+            activePaint?.put(after, in: rect)
+            undoSteps.append(step)
+            paintChanged()
+        }
+        canUndo = !undoSteps.isEmpty
+        canRedo = !redoSteps.isEmpty
+    }
+
+    /// One thing Undo can take back on the open layer: the strokes as they were before a change to a line layer,
+    /// or the pixels a change to a paint layer touched, before and after.
+    private enum DrawingStep {
+        case lines(PKDrawing)
+        case paint(rect: PixelRect, before: [UInt8], after: [UInt8])
+    }
+
+    /// The open paint layer's pixels changed: the page shows them and the frame is saved soon.
+    private func paintChanged() {
+        paintTick &+= 1
+        saveSoon()
+    }
+
+    // MARK: Painting
+
+    /// One step of a finger or the Pencil painting on the open paint layer. `samples` are in canvas units, oldest
+    /// first: every reading the screen took since the last step.
+    func paintTouch(_ phase: DragPhase, _ samples: [PaintSample]) {
+        guard let surface = activePaint else { return }
+        switch phase {
+        case .began:
+            let brush: PaintBrush
+            if toolKind == .eraser {
+                var eraser = PaintBrush.standard(.eraser)
+                eraser.size = Double(size(of: .eraser))
+                brush = eraser
+            } else if let medium = toolKind.medium {
+                brush = paintBrush(medium)
+            } else {
+                return
+            }
+            saveTask?.cancel()
+            let stroke = PaintStroke(surface: surface, brush: brush, color: paintColor, paper: paper, mirror: mirror, seed: UInt64.random(in: 1...UInt64.max))
+            paintStroke = stroke
+            steadied = nil
+            if let first = samples.first {
+                steadied = first
+                stroke.begin(first)
+            }
+            for sample in samples.dropFirst() { stroke.move(to: follow(sample)) }
+            paintTick &+= 1
+        case .changed:
+            guard let stroke = paintStroke else { return }
+            for sample in samples { stroke.move(to: follow(sample)) }
+            paintTick &+= 1
+        case .ended:
+            guard let stroke = paintStroke else { return }
+            for sample in samples { stroke.move(to: follow(sample)) }
+            // A steadied tip trails the finger. It is brought up to where the finger lifted.
+            if steady > 0, let last = samples.last ?? steadied { stroke.move(to: last) }
+            paintStroke = nil
+            keep(stroke.undoPatch(), on: surface)
+        case .cancelled:
+            guard let stroke = paintStroke else { return }
+            paintStroke = nil
+            let step = stroke.undoPatch()
+            surface.put(step.before, in: step.rect)
+            paintTick &+= 1
+        }
+    }
+
+    /// The reading the brush is given for one of the finger's: the same, or with a steady hand a point that
+    /// trails the finger and so leaves its small shakes out.
+    private func follow(_ sample: PaintSample) -> PaintSample {
+        guard steady > 0, let from = steadied else {
+            steadied = sample
+            return sample
+        }
+        let pull = 1 - steady * 0.9
+        let next = PaintSample(x: from.x + (sample.x - from.x) * pull, y: from.y + (sample.y - from.y) * pull, force: sample.force, tilt: sample.tilt)
+        steadied = next
+        return next
+    }
+
+    /// Makes what a brush or Fill just changed one step for Undo.
+    private func keep(_ step: (rect: PixelRect, before: [UInt8]), on surface: PaintSurface) {
+        guard !step.rect.isEmpty else { return }
+        let after = surface.patch(step.rect)
+        guard after != step.before else {
+            paintTick &+= 1
+            return
+        }
+        undoSteps.append(.paint(rect: step.rect, before: step.before, after: after))
+        if undoSteps.count > EditorModel.mostUndoSteps { undoSteps.removeFirst() }
+        redoSteps.removeAll()
+        canUndo = true
+        canRedo = false
+        paintChanged()
+    }
+
+    /// Fills the area around a point of the page with the pen's color, on the open paint layer. The area ends where
+    /// the frame's picture stops looking like the point, so lines drawn on any layer hold the paint in.
+    func fill(at point: CGPoint) {
+        guard toolKind == .fill, let surface = activePaint else { return }
+        let seen = PaintSurface(width: surface.width, height: surface.height)
+        if let image = FrameLayers.picture(of: layers, size: canvasSize)?.cgImage {
+            seen.draw(image)
+        }
+        let before = surface.copy()
+        let rect = surface.fill(x: Int(point.x), y: Int(point.y), color: paintColor, seen: seen.pixels)
+        keep((rect, before.patch(rect)), on: surface)
+    }
+
+    private func restore(_ target: PKDrawing, on canvas: PKCanvasView) {
+        let shown = EditorModel.drawing(target, for: canvas)
+        restoring = true
+        canvas.drawing = shown
+        drawingChanged(shown, token: drawingToken)
+        restoring = false
+        canUndo = !undoSteps.isEmpty
+        canRedo = !redoSteps.isEmpty
+    }
+
+    /// Another frame, layer or panel came up, or a stamp was placed: Undo must not reach back past that.
+    private func drawingReplaced() {
+        clearSelection()
+        undoSteps.removeAll()
+        redoSteps.removeAll()
+        canUndo = false
+        canRedo = false
     }
 
     /// Writes the open frame's drawing and picture if it changed since the last save.
@@ -379,11 +946,12 @@ final class EditorModel: Identifiable {
             try stack.data().write(to: store.drawingURL(project: project.id, panel: frame.id), options: .atomic)
             let rect = CGRect(origin: .zero, size: canvasSize)
             // The frame's picture is what its layers show together. The video, the GIF and the small pictures use it.
-            let shown = stack.visible
-            var picture: UIImage?
-            // PencilKit swaps dark and light ink in dark mode. Pictures are always rendered for a white page.
-            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-                picture = shown.image(from: rect, scale: 1)
+            var picture = FrameLayers.picture(of: stack.layers, size: canvasSize)
+            if picture == nil {
+                // An empty frame still has a picture, an empty one, so nothing downstream finds a file missing.
+                UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                    picture = PKDrawing().image(from: rect, scale: 1)
+                }
             }
             if let data = picture?.pngData() {
                 try data.write(to: store.imageURL(project: project.id, panel: frame.id), options: .atomic)
@@ -417,6 +985,7 @@ final class EditorModel: Identifiable {
     private func persist() {
         do {
             project = try store.save(project)
+            savedAt = Date()
         } catch {
             message = "The project could not be saved: \(error.localizedDescription)"
         }
@@ -587,6 +1156,7 @@ final class EditorModel: Identifiable {
             dirty = false
             savedSinceLoad = false
             drawingToken = UUID()
+            drawingReplaced()
             photoImage = nil
             onionPhoto = nil
             bubbleOverlay = nil
@@ -606,19 +1176,333 @@ final class EditorModel: Identifiable {
     }
 
     private func refreshOnion() {
-        var before: PanelFrame?
-        if selectedFrame > 0 {
-            before = currentPanel.frames[selectedFrame - 1]
-        } else if selected > 0 {
-            before = project.panels[selected - 1].frames.last
+        // Every frame of the project in playing order, to walk back and forward from the open one across panels.
+        var frames: [PanelFrame] = []
+        var open = 0
+        for (index, panel) in project.panels.enumerated() {
+            if index == selected { open = frames.count + min(selectedFrame, panel.frames.count - 1) }
+            frames += panel.frames
         }
-        guard let before else {
+        func drawing(_ frame: PanelFrame) -> UIImage? {
+            UIImage(contentsOfFile: store.imageURL(project: project.id, panel: frame.id).path)
+        }
+        let earlier = stride(from: open - 1, through: max(open - max(onionBefore, 1), 0), by: -1).map { frames[$0] }
+        onionEarlier = onionBefore > 0 ? earlier.prefix(onionBefore).compactMap(drawing) : []
+        onionLater = onionAfter && frames.indices.contains(open + 1) ? drawing(frames[open + 1]) : nil
+        // The nearest one is also kept on its own: stop motion lines up against its photo.
+        guard let before = earlier.first else {
             onionImage = nil
             onionPhoto = nil
             return
         }
-        onionImage = UIImage(contentsOfFile: store.imageURL(project: project.id, panel: before.id).path)
+        onionImage = drawing(before)
         onionPhoto = before.photo == nil ? nil : UIImage(contentsOfFile: store.photoURL(project: project.id, frame: before.id).path)
+    }
+
+    // MARK: Select and shapes
+
+    enum DragPhase { case began, changed, ended, cancelled }
+
+    /// One step of a finger or the Pencil dragging on the page while Select or a shape is the tool.
+    /// `point` is in canvas units.
+    func toolDrag(_ phase: DragPhase, at point: CGPoint) {
+        if let outline = toolKind.outline {
+            switch phase {
+            case .began:
+                shapeDraft = (point, point)
+            case .changed:
+                if let draft = shapeDraft { shapeDraft = (draft.from, point) }
+            case .ended:
+                if let draft = shapeDraft { addShape(outline, from: draft.from, to: point) }
+                shapeDraft = nil
+            case .cancelled:
+                shapeDraft = nil
+            }
+            return
+        }
+        guard toolKind == .select else { return }
+        switch phase {
+        case .began:
+            dragStart = point
+            // A drag that starts on the picked strokes moves them. One that starts elsewhere draws a new loop.
+            dragMoves = selection.map { $0.bounds.insetBy(dx: -16, dy: -16).contains(point) } ?? false
+            if !dragMoves {
+                clearSelection()
+                lasso = [point]
+            }
+        case .changed:
+            guard let start = dragStart else { return }
+            if dragMoves {
+                lift()
+                selectionChange = SelectionGeometry.move(by: CGSize(width: point.x - start.x, height: point.y - start.y))
+            } else {
+                lasso.append(point)
+            }
+        case .ended:
+            if dragMoves {
+                commitSelectionChange()
+            } else {
+                select(inside: lasso)
+                lasso = []
+            }
+            dragStart = nil
+        case .cancelled:
+            selectionChange = .identity
+            putBackLifted()
+            lasso = []
+            dragStart = nil
+        }
+    }
+
+    /// A tap on the page while Select is the tool: picks the stroke under it, or lets go of what was picked.
+    /// `reach` is how far from a stroke the tap may land, in canvas units.
+    func toolTap(at point: CGPoint, reach: CGFloat) {
+        if toolKind == .fill {
+            fill(at: point)
+            return
+        }
+        guard toolKind == .select else { return }
+        if let selection, selection.bounds.contains(point) { return }
+        let strokes = (canvas?.drawing ?? drawing).strokes
+        for index in strokes.indices.reversed() where strokes[index].renderBounds.insetBy(dx: -reach, dy: -reach).contains(point) {
+            if let near = SelectionGeometry.nearest(outlinePoints(of: strokes[index]), to: point), near <= reach + 6 {
+                selection = makeSelection([index], in: strokes)
+                return
+            }
+        }
+        clearSelection()
+    }
+
+    /// Resizes the picked strokes about their middle while a finger pulls their corner from `start` to `now`.
+    func resizeSelection(from start: CGPoint, to now: CGPoint) {
+        guard let selection else { return }
+        lift()
+        selectionChange = SelectionGeometry.resize(about: CGPoint(x: selection.bounds.midX, y: selection.bounds.midY), from: start, to: now)
+    }
+
+    /// Turns the picked strokes about their middle while a finger goes round it from `start` to `now`.
+    func turnSelection(from start: CGPoint, to now: CGPoint) {
+        guard let selection else { return }
+        lift()
+        selectionChange = SelectionGeometry.turn(about: CGPoint(x: selection.bounds.midX, y: selection.bounds.midY), from: start, to: now)
+    }
+
+    /// Applies what the finger did to the strokes themselves. Undo takes it back in one step.
+    func commitSelectionChange() {
+        let change = selectionChange
+        selectionChange = .identity
+        guard let selection, !change.isIdentity else {
+            putBackLifted()
+            return
+        }
+        let before = lifted ?? canvas?.drawing ?? drawing
+        lifted = nil
+        var strokes = before.strokes
+        for index in selection.indices where strokes.indices.contains(index) {
+            strokes[index].transform = strokes[index].transform.concatenating(change)
+        }
+        self.change(to: PKDrawing(strokes: strokes))
+        self.selection = makeSelection(selection.indices, in: strokes)
+    }
+
+    /// Takes the picked strokes off the canvas while a finger holds them, so they are not seen twice: once
+    /// where they were and once where the finger has them.
+    private func lift() {
+        guard lifted == nil, let selection, let canvas, canvasToken == drawingToken else { return }
+        let whole = canvas.drawing
+        let held = Set(selection.indices)
+        lifted = whole
+        canvas.drawing = PKDrawing(strokes: whole.strokes.indices.filter { !held.contains($0) }.map { whole.strokes[$0] })
+    }
+
+    /// Puts the canvas back as it was before `lift`, when the finger changed nothing after all.
+    private func putBackLifted() {
+        guard let whole = lifted else { return }
+        lifted = nil
+        if let canvas, canvasToken == drawingToken {
+            // The canvas has painted the held strokes before, so it gets them made anew (see `drawing(_:for:)`).
+            // The drawing itself is what it was, so nothing is saved.
+            let shown = EditorModel.drawing(whole, for: canvas)
+            canvas.drawing = shown
+            if drawing == whole { drawing = shown }
+        }
+    }
+
+    func flipSelection() {
+        guard let selection else { return }
+        selectionChange = SelectionGeometry.flip(about: CGPoint(x: selection.bounds.midX, y: selection.bounds.midY))
+        commitSelectionChange()
+    }
+
+    /// Adds a copy of the picked strokes a little down and to the right, and picks the copy.
+    func duplicateSelection() {
+        guard let selection else { return }
+        var strokes = (canvas?.drawing ?? drawing).strokes
+        let offset = SelectionGeometry.move(by: CGSize(width: 28, height: 28))
+        let copies: [PKStroke] = selection.indices.filter { strokes.indices.contains($0) }.map { index in
+            var copy = strokes[index]
+            copy.transform = copy.transform.concatenating(offset)
+            return copy
+        }
+        guard !copies.isEmpty else { return }
+        let first = strokes.count
+        strokes += copies
+        change(to: PKDrawing(strokes: strokes))
+        self.selection = makeSelection(Array(first..<strokes.count), in: strokes)
+    }
+
+    func deleteSelection() {
+        guard let selection else { return }
+        let gone = Set(selection.indices)
+        let strokes = (canvas?.drawing ?? drawing).strokes
+        change(to: PKDrawing(strokes: strokes.indices.filter { !gone.contains($0) }.map { strokes[$0] }))
+        clearSelection()
+    }
+
+    func clearSelection() {
+        putBackLifted()
+        selection = nil
+        selectionChange = .identity
+    }
+
+    /// Picks the strokes that lie in a loop drawn round them.
+    private func select(inside loop: [CGPoint]) {
+        let strokes = (canvas?.drawing ?? drawing).strokes
+        let picked = strokes.indices.filter { SelectionGeometry.takesIn(outlinePoints(of: strokes[$0]), loop: loop) }
+        selection = picked.isEmpty ? nil : makeSelection(picked, in: strokes)
+    }
+
+    /// Points along a stroke, in canvas units.
+    private func outlinePoints(of stroke: PKStroke) -> [CGPoint] {
+        stroke.path.interpolatedPoints(by: .distance(10)).map { $0.location.applying(stroke.transform) }
+    }
+
+    private func makeSelection(_ indices: [Int], in strokes: [PKStroke]) -> StrokeSelection? {
+        let picked = indices.filter { strokes.indices.contains($0) }
+        guard !picked.isEmpty else { return nil }
+        let bounds = picked.map { strokes[$0].renderBounds }.reduce(CGRect.null) { $0.union($1) }
+        guard !bounds.isNull, bounds.width > 0 || bounds.height > 0 else { return nil }
+        let frame = bounds.insetBy(dx: -6, dy: -6)
+        var picture: UIImage?
+        // PencilKit paints for the look it is asked in. The canvas is always light, so the picture is too.
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            picture = PKDrawing(strokes: picked.map { strokes[$0] }).image(from: frame, scale: 2)
+        }
+        return StrokeSelection(indices: picked, bounds: bounds, picture: picture, pictureFrame: frame)
+    }
+
+    /// Adds a straight line, a box or an oval from one corner to the other, in the ink of the brush used last.
+    private func addShape(_ outline: SelectionGeometry.Outline, from: CGPoint, to: CGPoint) {
+        // A tap leaves no shape.
+        guard hypot(to.x - from.x, to.y - from.y) >= 6 else { return }
+        if let surface = activePaint {
+            // On a paint layer the shape is painted with the paint brush used last, at an even pressure.
+            let stroke = PaintStroke(surface: surface, brush: paintBrush(lastPaint.medium ?? .paint), color: paintColor, paper: paper, mirror: mirror, seed: UInt64.random(in: 1...UInt64.max))
+            let points = SelectionGeometry.outline(outline, from: from, to: to, spacing: 6)
+            for (place, point) in points.enumerated() {
+                let sample = PaintSample(x: point.x, y: point.y, force: 0.8)
+                if place == 0 { stroke.begin(sample) } else { stroke.move(to: sample) }
+            }
+            keep(stroke.undoPatch(), on: surface)
+            return
+        }
+        let ink = PKInk(lastBrush.ink ?? .pen, color: inkColor)
+        let width = shapeWidth
+        func stroke(_ points: [CGPoint]) -> PKStroke {
+            let made = points.enumerated().map { place, point in
+                PKStrokePoint(location: point, timeOffset: TimeInterval(place) * 0.01, size: CGSize(width: width, height: width), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: ink, path: PKStrokePath(controlPoints: made, creationDate: Date()))
+        }
+        var added: [PKStroke] = []
+        switch outline {
+        case .line, .oval:
+            added = [stroke(SelectionGeometry.outline(outline, from: from, to: to, spacing: 10))]
+        case .box:
+            // One stroke for each side: a stroke rounds its corners a little, and four of them meet sharp.
+            let rect = CGRect(x: min(from.x, to.x), y: min(from.y, to.y), width: abs(to.x - from.x), height: abs(to.y - from.y))
+            let corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)]
+            added = (0..<4).map { side in stroke(SelectionGeometry.outline(.line, from: corners[side], to: corners[(side + 1) % 4], spacing: 10)) }
+        }
+        change(to: PKDrawing(strokes: (canvas?.drawing ?? drawing).strokes + added))
+    }
+
+    /// Puts a drawing made by one of the app's own tools on the canvas. It is one step for Undo.
+    private func change(to new: PKDrawing) {
+        guard let canvas, canvasToken == drawingToken else { return }
+        // A stroke mirrored or turned within its own outline is not painted again unless it is made anew.
+        let shown = EditorModel.drawing(new, for: canvas)
+        ownChange = true
+        canvas.drawing = shown
+        drawingChanged(shown, token: drawingToken)
+        ownChange = false
+    }
+
+    /// `target` in a form the canvas paints in full. The canvas keeps what it has painted of each stroke and
+    /// tells strokes apart by an identity that travels with them. Handed a stroke it knows in an earlier state,
+    /// which is what Undo brings back, it paints nothing new; handed only strokes it has never seen, it paints
+    /// just the part of the page where the drawing changed and leaves the rest empty. So every stroke that is
+    /// on the canvas now and unchanged in `target` goes back as the canvas has it, and only the others are made
+    /// anew.
+    private static func drawing(_ target: PKDrawing, for canvas: PKCanvasView) -> PKDrawing {
+        var onCanvas: [StrokeMark: [PKStroke]] = [:]
+        for stroke in canvas.drawing.strokes {
+            onCanvas[StrokeMark(stroke), default: []].append(stroke)
+        }
+        return PKDrawing(strokes: target.strokes.map { stroke in
+            if let same = onCanvas[StrokeMark(stroke)]?.popLast() {
+                return same
+            }
+            return PKStroke(ink: stroke.ink, path: stroke.path, transform: stroke.transform, mask: stroke.mask, randomSeed: stroke.randomSeed)
+        })
+    }
+
+    /// What makes a stroke the stroke it is and in the state it is in: when it was drawn, where it lies, its
+    /// ink, and what the eraser has left of it. PencilKit gives no way to ask whether two strokes are the same.
+    private struct StrokeMark: Hashable {
+        let made: Date
+        let seed: UInt32
+        let points: Int
+        let numbers: [Double]
+        let ink: String
+
+        init(_ stroke: PKStroke) {
+            made = stroke.path.creationDate
+            seed = stroke.randomSeed
+            points = stroke.path.count
+            ink = stroke.ink.inkType.rawValue
+            let t = stroke.transform
+            let box = stroke.renderBounds
+            var all: [CGFloat] = [t.a, t.b, t.c, t.d, t.tx, t.ty, box.minX, box.minY, box.width, box.height]
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+            stroke.ink.color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+            all += [red, green, blue, alpha]
+            if let first = stroke.path.first, let last = stroke.path.last {
+                all += [first.location.x, first.location.y, last.location.x, last.location.y]
+            }
+            if let mask = stroke.mask {
+                // The eraser can cut a hole in a stroke without moving the edges of what is left, so the
+                // outline it leaves is summed up point by point.
+                var count: CGFloat = 0, sum: CGFloat = 0
+                mask.cgPath.applyWithBlock { element in
+                    let found: Int
+                    switch element.pointee.type {
+                    case .moveToPoint, .addLineToPoint: found = 1
+                    case .addQuadCurveToPoint: found = 2
+                    case .addCurveToPoint: found = 3
+                    default: found = 0
+                    }
+                    for index in 0..<found {
+                        let point = element.pointee.points[index]
+                        count += 1
+                        sum += point.x * (count + 1) + point.y * (count + 2)
+                    }
+                }
+                let edge = mask.bounds
+                all += [count, sum, edge.minX, edge.minY, edge.width, edge.height]
+            }
+            numbers = all.map { Double($0) }
+        }
     }
 
     // MARK: Panels
@@ -656,7 +1540,7 @@ final class EditorModel: Identifiable {
 
     /// True when the open layer has nothing drawn on it.
     var openLayerIsEmpty: Bool {
-        drawing.strokes.isEmpty
+        activePaint.map(\.isBlank) ?? drawing.strokes.isEmpty
     }
 
     /// Replaces the open frame's drawing with a copy of the last drawing of the panel before.
@@ -667,7 +1551,7 @@ final class EditorModel: Identifiable {
             return
         }
         // New ids: the copy is another frame's layers from here on.
-        put(FrameLayers(layers: copy.layers.map { FrameLayer(drawing: $0.drawing, hidden: $0.hidden) }, active: copy.active))
+        put(FrameLayers(layers: copy.layers.map { $0.copied() }, active: copy.active))
         dirty = true
         saveNow()
     }
@@ -909,6 +1793,62 @@ final class EditorModel: Identifiable {
         loadCurrent()
     }
 
+    /// The most frames "Make it draw itself" puts before the finished one.
+    static let replayFrames = 14
+
+    /// True when the open frame has enough strokes to be drawn a few at a time.
+    var canReplay: Bool {
+        editingBackground == nil && layerStack.visibleStrokes.strokes.count >= 2
+    }
+
+    /// Puts frames before the open one that draw its lines a few strokes at a time, in the order they were drawn.
+    /// The panel then shows the picture appearing and holds on the finished one. Paint has no strokes to replay
+    /// and comes with the finished frame.
+    func makeReplay() {
+        guard canReplay else { return }
+        stopAudio()
+        saveNow()
+        let stack = layerStack
+        let lines = stack.layers.filter { !$0.hidden && !$0.isPaint }
+        // Every stroke's moment, oldest first: a frame shows what had been drawn by one of them.
+        let moments = lines.flatMap { $0.drawing.strokes.map(\.path.creationDate) }.sorted()
+        let count = min(EditorModel.replayFrames, moments.count - 1)
+        guard count >= 1 else { return }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: store.panelsDirectory(project.id), withIntermediateDirectories: true)
+        var made: [PanelFrame] = []
+        var shownBefore = 0
+        for step in 1...count {
+            let shown = max(1, Int((Double(moments.count) * Double(step) / Double(count + 1)).rounded()))
+            guard shown > shownBefore, shown < moments.count else { continue }
+            shownBefore = shown
+            let until = moments[shown - 1]
+            let part = lines.map { layer in
+                FrameLayer(drawing: PKDrawing(strokes: layer.drawing.strokes.filter { $0.path.creationDate <= until }))
+            }
+            let frame = PanelFrame(hold: 2)
+            guard let data = try? FrameLayers(layers: part).data() else { continue }
+            try? data.write(to: store.drawingURL(project: project.id, panel: frame.id), options: .atomic)
+            if let picture = FrameLayers.picture(of: part, size: canvasSize)?.pngData() {
+                try? picture.write(to: store.imageURL(project: project.id, panel: frame.id), options: .atomic)
+            }
+            made.append(frame)
+        }
+        guard !made.isEmpty else { return }
+        project.panels[selected].frames.insert(contentsOf: made, at: selectedFrame)
+        selectedFrame += made.count
+        // The finished picture stays a second and a half, so the panel does not end the moment it is drawn.
+        let rest = min(EditorModel.maxHold, project.framesPerSecond * 3 / 2)
+        project.panels[selected].frames[selectedFrame].hold = max(project.panels[selected].frames[selectedFrame].hold, rest)
+        // From the finished frame on the panel repeats, which for a last frame means it holds there.
+        project.panels[selected].loopStart = selectedFrame
+        persist()
+        for frame in made {
+            thumbnails[frame.id] = makeThumbnail(for: frame)
+        }
+        refreshOnion()
+    }
+
     /// Removes the open frame. A panel's only frame is emptied instead.
     func deleteFrame() {
         stopAudio()
@@ -950,9 +1890,25 @@ final class EditorModel: Identifiable {
         refreshOnion()
     }
 
-    func toggleOnion() {
-        onionShown.toggle()
-        UserDefaults.standard.set(onionShown, forKey: "draw.onion")
+    /// The number of frames before that was chosen last. Before there was a number there was only on or off.
+    private static func savedOnionBefore() -> Int {
+        if let count = UserDefaults.standard.object(forKey: "draw.onionBefore") as? Int {
+            return min(max(count, 0), 3)
+        }
+        return (UserDefaults.standard.object(forKey: "draw.onion") as? Bool ?? true) ? 1 : 0
+    }
+
+    /// Sets how many frames before the open one show faintly: 0 for none, up to 3.
+    func setOnionBefore(_ count: Int) {
+        onionBefore = min(max(count, 0), 3)
+        UserDefaults.standard.set(onionBefore, forKey: "draw.onionBefore")
+        refreshOnion()
+    }
+
+    func setOnionAfter(_ on: Bool) {
+        onionAfter = on
+        UserDefaults.standard.set(on, forKey: "draw.onionAfter")
+        refreshOnion()
     }
 
     /// Makes the panel's loop start at a frame. The frames before it play once. 0 makes all frames loop.
@@ -964,6 +1920,19 @@ final class EditorModel: Identifiable {
     }
 
     /// Makes the open frame stay on screen for more or fewer animation steps.
+    /// The longest a panel with one frame and no voice can be set to show, in seconds.
+    static let longestStill = 20.0
+
+    /// Sets how long a panel with one frame and no voice shows, in half seconds.
+    func changeStillLength(by seconds: Double, at index: Int? = nil) {
+        let index = index ?? selected
+        guard project.panels.indices.contains(index) else { return }
+        let length = min(max(((project.panels[index].stillDuration + seconds) * 2).rounded() / 2, Panel.minimumDuration), EditorModel.longestStill)
+        guard length != project.panels[index].stillDuration else { return }
+        project.panels[index].stillDuration = length
+        persist()
+    }
+
     func changeHold(by steps: Int) {
         let hold = min(max(currentFrame.hold + steps, 1), EditorModel.maxHold)
         guard hold != currentFrame.hold else { return }
@@ -1121,19 +2090,31 @@ final class EditorModel: Identifiable {
 
     /// Adds a scene with one panel for each paragraph of the text. Returns how many panels it made.
     @discardableResult
-    func importScript(_ text: String, title: String) -> Int {
-        let blocks = ScriptText.blocks(from: text)
-        guard !blocks.isEmpty else {
+    func importScript(_ text: String, title: String, cast: [CastMember] = []) -> Int {
+        let lines = ScriptLines.parse(text)
+        guard !lines.isEmpty else {
             message = "That file has no text to turn into panels."
             return 0
         }
         stopAudio()
         saveNow()
-        selected = project.addScene(title: title, texts: blocks)
+        selected = project.addScene(title: title, texts: lines.map(\.text))
+        for (offset, line) in lines.enumerated() {
+            project.panels[selected + offset].lineForm = line.form
+            guard let name = line.speaker else { continue }
+            if let member = ScriptLines.member(named: name, in: cast) {
+                project.panels[selected + offset].speaker = member.id
+                project.panels[selected + offset].voiceEffect = member.voiceEffect
+                project.panels[selected + offset].voiceSound = member.voiceSound
+            } else {
+                // A name nobody in the cast has stays in the text, so it is not lost.
+                project.panels[selected + offset].text = "\(name): \(line.text)"
+            }
+        }
         selectedFrame = 0
         persist()
         loadCurrent()
-        return blocks.count
+        return lines.count
     }
 
     func renameScene(_ scene: UUID, to title: String) {
@@ -1214,8 +2195,7 @@ final class EditorModel: Identifiable {
         copy.cutouts = source.cutouts.map { cutout in
             var twin = cutout
             twin.id = UUID()
-            files.append((store.cutoutURL(project: project.id, cutout: cutout.id), store.cutoutURL(project: project.id, cutout: twin.id)))
-            files.append((store.cutoutOpenURL(project: project.id, cutout: cutout.id), store.cutoutOpenURL(project: project.id, cutout: twin.id)))
+            files += zip(store.cutoutFiles(project: project.id, cutout: cutout), store.cutoutFiles(project: project.id, cutout: twin)).map { ($0, $1) }
             cutoutImages[twin.id] = cutoutImages[cutout.id]
             openImages[twin.id] = openImages[cutout.id]
             return twin
@@ -1294,6 +2274,8 @@ final class EditorModel: Identifiable {
     /// ink on a white one leave marks nobody can see. Picking that color afterwards still works, to paint over a
     /// line; it lasts until another page comes up.
     private func penFollowsPage() {
+        // A color picked by hand was picked for a reason.
+        guard customInk == nil else { return }
         let white = EditorModel.palette.count - 1
         if pageIsBlack, colorIndex == 0 { colorIndex = white }
         if !pageIsBlack, colorIndex == white { colorIndex = 0 }
@@ -1475,6 +2457,10 @@ final class EditorModel: Identifiable {
             project.panels[selected].voiceClean = reduceNoise
             forgetUntrimmed(currentPanel.id)
             persist()
+            // In Quick a story can be recorded in one run: each take ends on the next panel.
+            if AppSettings.advanceAfterTakeIsOn, tab == .quick {
+                nextPanel()
+            }
         } catch {
             message = "The take could not be saved: \(error.localizedDescription)"
         }
@@ -1546,14 +2532,21 @@ final class EditorModel: Identifiable {
         speaker.stopHearing()
     }
 
-    func playVoice() {
+    /// Plays the open panel's voice as its settings make it sound. `asRecorded` plays the take with none of
+    /// them, to hear what they do.
+    func playVoice(asRecorded: Bool = false) {
         guard currentPanel.voiceDuration != nil else { return }
         if playback.isPlaying {
             playback.stop()
             return
         }
         do {
-            try playback.play(url: voiceURL, effect: currentPanel.voiceEffect, room: currentPanel.voiceRoom, clean: currentPanel.voiceClean, volume: currentPanel.voiceVolume)
+            let panel = currentPanel
+            if asRecorded {
+                try playback.play(url: voiceURL, effect: .normal)
+            } else {
+                try playback.play(url: voiceURL, effect: panel.voiceEffect, sound: panel.voiceSound, tone: panel.voiceTone, room: panel.voiceRoom, mix: panel.roomMix, clean: panel.voiceClean, volume: panel.voiceVolume)
+            }
         } catch {
             message = "The voice could not be played: \(error.localizedDescription)"
         }
@@ -1779,6 +2772,121 @@ final class EditorModel: Identifiable {
         guard room != currentPanel.voiceRoom else { return }
         playback.stop()
         project.panels[selected].voiceRoom = room
+        persist()
+    }
+
+    /// Sets what the open panel's voice seems to come through: a phone, a radio, a megaphone.
+    func setSound(_ sound: VoiceSound) {
+        guard sound != currentPanel.voiceSound else { return }
+        playback.stop()
+        project.panels[selected].voiceSound = sound
+        persist()
+    }
+
+    /// Sets how strong the open panel's room is, how long it rings and how bright it is. The values are brought
+    /// inside their limits.
+    func setRoomMix(_ mix: RoomMix) {
+        guard mix != currentPanel.roomMix else { return }
+        playback.stop()
+        project.panels[selected].roomMix = mix
+        persist()
+    }
+
+    /// Sets the open panel's bass, treble and distance.
+    func setTone(_ tone: VoiceTone) {
+        guard tone != currentPanel.voiceTone else { return }
+        playback.stop()
+        project.panels[selected].voiceTone = tone
+        persist()
+    }
+
+    /// Remakes the open panel's take faster or slower at the same pitch, or back to front. It is a new take of
+    /// another length; the take as recorded is kept, as it is for a trim, so "Undo trim" puts it back.
+    func remakeVoice(speed: Double = 1, backwards: Bool = false) {
+        guard currentPanel.voiceDuration != nil else { return }
+        playback.stop()
+        let length = VoiceProcessor.duration(of: voiceURL)
+        guard length / speed >= 0.3 else {
+            message = "The take is too short to speed up more."
+            return
+        }
+        guard length / speed <= 120 else {
+            message = "The take would get longer than two minutes."
+            return
+        }
+        let fm = FileManager.default
+        let made = fm.temporaryDirectory.appendingPathComponent("remade-\(UUID().uuidString).m4a")
+        do {
+            try VoiceProcessor.remake(input: voiceURL, speed: speed, backwards: backwards, output: made)
+            let id = currentPanel.id
+            if untrimmed[id] == nil {
+                let kept = fm.temporaryDirectory.appendingPathComponent("untrimmed-\(id.uuidString).m4a")
+                try? fm.removeItem(at: kept)
+                try fm.moveItem(at: voiceURL, to: kept)
+                untrimmed[id] = kept
+            } else {
+                try fm.removeItem(at: voiceURL)
+            }
+            try fm.moveItem(at: made, to: voiceURL)
+            project.panels[selected].voiceDuration = VoiceProcessor.duration(of: voiceURL)
+            persist()
+        } catch {
+            message = "The take could not be remade: \(error.localizedDescription)"
+        }
+    }
+
+    /// Gives every panel of the open panel's scene the room, the room's settings and the distance of this one.
+    /// Returns how many panels changed.
+    @discardableResult
+    func useRoomOnScene() -> Int {
+        let source = currentPanel
+        var changed = 0
+        for index in project.panels.indices where project.panels[index].sceneID == source.sceneID && index != selected {
+            var panel = project.panels[index]
+            panel.voiceRoom = source.voiceRoom
+            panel.roomMix = source.roomMix
+            panel.voiceDistance = source.voiceDistance
+            if panel != project.panels[index] {
+                project.panels[index] = panel
+                changed += 1
+            }
+        }
+        if changed > 0 { persist() }
+        return changed
+    }
+
+    /// Sets the stretch of the open panel in which its pan or zoom happens, as shares of the panel.
+    func setMoveTiming(start: Double, end: Double) {
+        let from = min(max((start * 10).rounded() / 10, 0), 1 - Panel.shortestMove)
+        let to = min(max((end * 10).rounded() / 10, from + Panel.shortestMove), 1)
+        guard from != currentPanel.moveStart || to != currentPanel.moveEnd else { return }
+        project.panels[selected].moveStart = from
+        project.panels[selected].moveEnd = to
+        persist()
+    }
+
+    /// Adds one of the sounds the app makes itself to the open panel.
+    func addMadeSound(_ sound: MadeSound) {
+        let made = FileManager.default.temporaryDirectory.appendingPathComponent("made-\(UUID().uuidString).m4a")
+        do {
+            let length = try SoundMaker.write(sound, to: made)
+            addSound(file: made, name: sound.label, duration: length, move: true)
+        } catch {
+            message = "The sound could not be made: \(error.localizedDescription)"
+        }
+    }
+
+    /// Switches between the eraser and the brush used before it, for a double tap on the Pencil.
+    func toggleEraser() {
+        choose(toolKind != .eraser ? .eraser : (openLayerIsPaint ? lastPaint : lastBrush))
+    }
+
+    /// Sets how much of its volume the music keeps while a voice plays.
+    func changeMusicUnderVoice(by step: Double) {
+        let now = ((project.musicUnderVoice + step) * 10).rounded() / 10
+        let kept = min(max(now, 0), 1)
+        guard kept != project.musicUnderVoice else { return }
+        project.musicUnderVoice = kept
         persist()
     }
 
@@ -2078,7 +3186,8 @@ final class EditorModel: Identifiable {
     func stampOfCurrentDrawing(openLayerOnly: Bool = false) -> (drawing: Data, image: Data, width: Double, height: Double)? {
         saveNow()
         // Otherwise a stamp is the frame as it shows: every layer that is not hidden, as one drawing.
-        let shown = openLayerOnly ? drawing : layerStack.visible
+        // Paint is left out: a stamp is strokes, which can be placed on a frame and moved with Select.
+        let shown = openLayerOnly ? drawing : layerStack.visibleStrokes
         guard !shown.strokes.isEmpty else { return nil }
         let bounds = shown.bounds.insetBy(dx: -6, dy: -6).intersection(CGRect(origin: .zero, size: canvasSize))
         guard bounds.width > 1, bounds.height > 1 else { return nil }
@@ -2101,6 +3210,7 @@ final class EditorModel: Identifiable {
         combined.append(stamp)
         drawing = combined
         drawingToken = UUID()
+        drawingReplaced()
         dirty = true
         saveNow()
     }
@@ -2144,22 +3254,16 @@ final class EditorModel: Identifiable {
         layers[activeLayer].hidden = false
         drawing = Self.fresh(layers[activeLayer].drawing)
         drawingToken = UUID()
+        drawingReplaced()
+        paintStroke = nil
+        paintTick &+= 1
+        toolFollowsLayer()
         refreshLayerPictures()
     }
 
     private func refreshLayerPictures() {
-        layersBelow = picture(of: layers[..<activeLayer])
-        layersAbove = picture(of: layers[(activeLayer + 1)...])
-    }
-
-    private func picture(of part: ArraySlice<FrameLayer>) -> UIImage? {
-        let shown = part.filter { !$0.hidden && !$0.drawing.strokes.isEmpty }
-        guard !shown.isEmpty else { return nil }
-        var picture: UIImage?
-        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            picture = FrameLayers.merged(shown).image(from: CGRect(origin: .zero, size: canvasSize), scale: 1)
-        }
-        return picture
+        layersBelow = FrameLayers.picture(of: Array(layers[..<activeLayer]), size: canvasSize)
+        layersAbove = FrameLayers.picture(of: Array(layers[(activeLayer + 1)...]), size: canvasSize)
     }
 
     /// Keeps the open frame as it is now among its earlier versions.
@@ -2185,12 +3289,14 @@ final class EditorModel: Identifiable {
         savedSinceLoad = changed
     }
 
-    /// Adds an empty layer over the open one and opens it.
-    func addLayer() {
+    /// Adds an empty layer over the open one (or with `under` beneath it) and opens it: a line layer, or with
+    /// `paint` a paint layer.
+    func addLayer(paint: Bool = false, under: Bool = false) {
         guard canAddLayer else { return }
         saveNow()
-        layers.insert(FrameLayer(), at: activeLayer + 1)
-        show(layer: activeLayer + 1)
+        let place = under ? activeLayer : activeLayer + 1
+        layers.insert(FrameLayer(paint: paint ? PaintSurface(width: Int(canvasSize.width), height: Int(canvasSize.height)) : nil), at: place)
+        show(layer: place)
         dirty = true
         saveNow()
     }
@@ -2202,7 +3308,9 @@ final class EditorModel: Identifiable {
         guard canAddLayer else { return }
         saveNow()
         let original = activeLayer
-        layers.insert(FrameLayer(drawing: PKDrawing(strokes: layers[original].drawing.strokes)), at: original + 1)
+        var copy = layers[original].copied()
+        copy.hidden = false
+        layers.insert(copy, at: original + 1)
         show(layer: original + 1)
         layers[original].hidden = true
         refreshLayerPictures()
@@ -2238,7 +3346,7 @@ final class EditorModel: Identifiable {
         guard editingBackground == nil, activeLayer > 0 else { return }
         saveNow()
         keepVersion()
-        layers[activeLayer - 1].drawing = FrameLayers.merged(Array(layers[(activeLayer - 1)...activeLayer]))
+        layers[activeLayer - 1] = FrameLayers.joined(lower: layers[activeLayer - 1], upper: layers[activeLayer], size: canvasSize)
         layers.remove(at: activeLayer)
         show(layer: activeLayer - 1)
         dirty = true
@@ -2283,6 +3391,8 @@ final class EditorModel: Identifiable {
         cutout.endX = cutout.endX.map { min(max($0, 0), 1) }
         cutout.endY = cutout.endY.map { min(max($0, 0), 1) }
         cutout.scale = min(max(cutout.scale, 0.2), 4)
+        cutout.frameHold = min(max(cutout.frameHold, 1), Cutout.longestHold)
+        cutout.plays = min(max(cutout.plays, 0), Cutout.mostPlays)
         guard cutout != currentPanel.cutouts[index] else { return }
         project.panels[selected].cutouts[index] = cutout
         persist()
@@ -2458,12 +3568,12 @@ final class EditorModel: Identifiable {
             twin.id = UUID()
             do {
                 try fm.copyItem(at: store.cutoutURL(project: project.id, cutout: source.id), to: store.cutoutURL(project: project.id, cutout: twin.id))
-                let mouth = store.cutoutOpenURL(project: project.id, cutout: source.id)
-                if fm.fileExists(atPath: mouth.path) {
-                    try fm.copyItem(at: mouth, to: store.cutoutOpenURL(project: project.id, cutout: twin.id))
+                // The first picture has to be there; the mouth, the shut eyes and an action's other pictures only when it has them.
+                for (from, to) in zip(store.cutoutFiles(project: project.id, cutout: source), store.cutoutFiles(project: project.id, cutout: twin)).dropFirst() where fm.fileExists(atPath: from.path) {
+                    try fm.copyItem(at: from, to: to)
                 }
             } catch {
-                try? fm.removeItem(at: store.cutoutURL(project: project.id, cutout: twin.id))
+                for file in store.cutoutFiles(project: project.id, cutout: twin) { try? fm.removeItem(at: file) }
                 message = "The cut-out could not be copied: \(error.localizedDescription)"
                 break
             }
@@ -2481,8 +3591,9 @@ final class EditorModel: Identifiable {
 
     func removeCutout(_ id: UUID) {
         guard currentPanel.cutouts.contains(where: { $0.id == id }) else { return }
-        try? FileManager.default.removeItem(at: store.cutoutURL(project: project.id, cutout: id))
-        try? FileManager.default.removeItem(at: store.cutoutOpenURL(project: project.id, cutout: id))
+        if let cutout = currentPanel.cutouts.first(where: { $0.id == id }) {
+            for file in store.cutoutFiles(project: project.id, cutout: cutout) { try? FileManager.default.removeItem(at: file) }
+        }
         cutoutImages[id] = nil
         openImages[id] = nil
         project.panels[selected].cutouts.removeAll { $0.id == id }
@@ -2732,5 +3843,258 @@ final class EditorModel: Identifiable {
         exporter.shape = videoShape
         try await exporter.export(project: source, store: store, to: url)
         return url
+    }
+}
+
+// MARK: Actions, the cast, lines and shots
+
+/// The frames of a panel cut to one part of the page, for keeping as an action or a character.
+struct KeptFrames {
+    var pictures: [Data]
+    var drawings: [Data]
+    var width: Double
+    var height: Double
+}
+
+/// How a panel is framed around the characters on it.
+enum Shot: Equatable {
+    case whole
+    case everyone
+    case member(UUID)
+}
+
+extension EditorModel {
+    /// The open panel's frames, each as a picture cut to the part of the page that any of them draws on, and as
+    /// it was drawn. nil when there is nothing drawn.
+    func keptFrames(most: Int = Cutout.mostFrames) -> KeptFrames? {
+        saveNow()
+        let frames = Array(currentPanel.frames.prefix(most))
+        var stacks: [FrameLayers] = []
+        var bounds = CGRect.null
+        for frame in frames {
+            guard let data = try? Data(contentsOf: store.drawingURL(project: project.id, panel: frame.id)), let stack = FrameLayers(data: data) else {
+                stacks.append(FrameLayers())
+                continue
+            }
+            stacks.append(stack)
+            let strokes = stack.visibleStrokes
+            if !strokes.strokes.isEmpty { bounds = bounds.union(strokes.bounds) }
+            for layer in stack.layers where !layer.hidden {
+                guard let ink = layer.paint?.inkBounds, !ink.isEmpty else { continue }
+                bounds = bounds.union(CGRect(x: ink.x, y: ink.y, width: ink.width, height: ink.height))
+            }
+        }
+        guard !bounds.isNull else { return nil }
+        let part = bounds.insetBy(dx: -6, dy: -6).intersection(CGRect(origin: .zero, size: canvasSize)).integral
+        guard part.width > 1, part.height > 1 else { return nil }
+        var pictures: [Data] = []
+        var drawings: [Data] = []
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        for stack in stacks {
+            let whole = FrameLayers.picture(of: stack.layers, size: canvasSize)
+            let cut = UIGraphicsImageRenderer(size: part.size, format: format).image { _ in
+                whole?.draw(at: CGPoint(x: -part.minX, y: -part.minY))
+            }
+            guard let png = cut.pngData(), let data = try? stack.data() else { return nil }
+            pictures.append(png)
+            drawings.append(data)
+        }
+        return KeptFrames(pictures: pictures, drawings: drawings, width: Double(part.width), height: Double(part.height))
+    }
+
+    /// Lays an action from the library over the open panel, where it plays over and over until it is set otherwise.
+    func placeAction(_ action: ActionInfo, from library: LibraryStore) {
+        var cutout = Cutout(name: action.name, width: action.width, height: action.height, extraFrames: action.frames - 1, frameHold: action.hold)
+        // A big action is brought down to half the page's height so its handles stay in reach.
+        cutout.scale = min(1, Double(canvasSize.height) * 0.6 / max(action.height, 1))
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: store.cutoutURL(project: project.id, cutout: cutout.id).deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.copyItem(at: library.actionImageURL(action.id, frame: 0), to: store.cutoutURL(project: project.id, cutout: cutout.id))
+            for frame in 1..<action.frames {
+                try fm.copyItem(at: library.actionImageURL(action.id, frame: frame), to: store.cutoutFrameURL(project: project.id, cutout: cutout.id, index: frame))
+            }
+            cutoutImages[cutout.id] = UIImage(contentsOfFile: store.cutoutURL(project: project.id, cutout: cutout.id).path)
+            project.panels[selected].cutouts.append(cutout)
+            persist()
+            refreshPanelThumbnailsSoon()
+        } catch {
+            for file in store.cutoutFiles(project: project.id, cutout: cutout) { try? fm.removeItem(at: file) }
+            message = "The action could not be added: \(error.localizedDescription)"
+        }
+    }
+
+    /// Adds an action's frames after the open frame, as drawings that can be changed.
+    func addFrames(of action: ActionInfo, from library: LibraryStore) {
+        stopAudio()
+        saveNow()
+        let fm = FileManager.default
+        try? fm.createDirectory(at: store.panelsDirectory(project.id), withIntermediateDirectories: true)
+        var made: [PanelFrame] = []
+        for index in 0..<action.frames {
+            guard let data = try? Data(contentsOf: library.actionDrawingURL(action.id, frame: index)), let stack = FrameLayers(data: data) else { continue }
+            let frame = PanelFrame(hold: action.hold)
+            try? data.write(to: store.drawingURL(project: project.id, panel: frame.id), options: .atomic)
+            if let picture = FrameLayers.picture(of: stack.layers, size: canvasSize)?.pngData() {
+                try? picture.write(to: store.imageURL(project: project.id, panel: frame.id), options: .atomic)
+            }
+            made.append(frame)
+        }
+        guard !made.isEmpty else {
+            message = "That action's frames could not be read."
+            return
+        }
+        // On an empty panel they take the place of its one empty frame.
+        if currentPanel.frames.count == 1, currentIsEmpty, currentFrame.photo == nil {
+            let empty = currentFrame
+            project.panels[selected].frames = made
+            store.deleteFrameFiles(project: project.id, frame: empty.id)
+            thumbnails[empty.id] = nil
+            selectedFrame = 0
+        } else {
+            project.panels[selected].frames.insert(contentsOf: made, at: selectedFrame + 1)
+            selectedFrame += 1
+        }
+        persist()
+        for frame in made {
+            thumbnails[frame.id] = makeThumbnail(for: frame)
+        }
+        loadCurrent()
+    }
+
+    /// Lays a character from the library over the open panel, with its talking mouth and its blink when it has
+    /// the pictures for them. The first stands left of the middle, the next right of it.
+    func placeCharacter(_ member: CastMember, from library: LibraryStore) {
+        let onStage = currentPanel.cutouts.filter { $0.member != nil }.count
+        var cutout = Cutout(name: member.name, x: [0.3, 0.7, 0.5, 0.15, 0.85][onStage % 5], y: 0.6, width: member.width, height: member.height, talks: member.hasOpen, blinks: member.hasShut, member: member.id)
+        cutout.scale = min(1, Double(canvasSize.height) * 0.6 / max(member.height, 1))
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: store.cutoutURL(project: project.id, cutout: cutout.id).deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.copyItem(at: library.castImageURL(member.id), to: store.cutoutURL(project: project.id, cutout: cutout.id))
+            if member.hasOpen {
+                try fm.copyItem(at: library.castOpenURL(member.id), to: store.cutoutOpenURL(project: project.id, cutout: cutout.id))
+                openImages[cutout.id] = UIImage(contentsOfFile: store.cutoutOpenURL(project: project.id, cutout: cutout.id).path)
+            }
+            if member.hasShut {
+                try fm.copyItem(at: library.castShutURL(member.id), to: store.cutoutShutURL(project: project.id, cutout: cutout.id))
+            }
+            cutoutImages[cutout.id] = UIImage(contentsOfFile: store.cutoutURL(project: project.id, cutout: cutout.id).path)
+            project.panels[selected].cutouts.append(cutout)
+            persist()
+            refreshPanelThumbnailsSoon()
+        } catch {
+            for file in store.cutoutFiles(project: project.id, cutout: cutout) { try? fm.removeItem(at: file) }
+            message = "The character could not be added: \(error.localizedDescription)"
+        }
+    }
+
+    /// Says whose line a panel's text and voice are, and gives the voice that character's settings. nil for nobody.
+    func setSpeaker(_ member: CastMember?, ofPanelAt index: Int? = nil) {
+        let index = index ?? selected
+        guard project.panels.indices.contains(index), project.panels[index].speaker != member?.id else { return }
+        playback.stop()
+        project.panels[index].speaker = member?.id
+        if let member {
+            project.panels[index].voiceEffect = member.voiceEffect
+            project.panels[index].voiceSound = member.voiceSound
+        }
+        persist()
+    }
+
+    func setLineForm(_ form: LineForm, ofPanelAt index: Int? = nil) {
+        let index = index ?? selected
+        guard project.panels.indices.contains(index), project.panels[index].lineForm != form else { return }
+        project.panels[index].lineForm = form
+        persist()
+    }
+
+    /// Puts the open panel's text into a bubble of the kind its line asks for, in its speaker's colors and
+    /// lettering, with the tail on the speaker when that character stands on the panel. Returns the bubble's id.
+    @discardableResult
+    func putLineInBubble(cast: [CastMember]) -> UUID? {
+        let panel = currentPanel
+        let member = cast.first(where: { $0.id == panel.speaker })
+        guard var bubble = panel.lineBubble(color: member?.bubbleColor ?? .paper, font: member?.bubbleFont ?? .standard, canvasWidth: Double(canvasSize.width), canvasHeight: Double(canvasSize.height)) else {
+            message = "This panel has no text to put in a bubble. Type its line in Script first."
+            return nil
+        }
+        if panel.blackPage, bubble.style == .plain { bubble.color = .night }
+        project.panels[selected].bubbles.append(bubble)
+        persist()
+        refreshBubbleOverlay(thumbnails: true)
+        return bubble.id
+    }
+
+    /// Adds a word that jumps out: a burst in capitals that pops when it comes into view. Returns its id.
+    @discardableResult
+    func addImpactWord(_ word: String) -> UUID {
+        let step = Double(currentPanel.bubbles.count % 4) * 0.1
+        var bubble = Bubble(text: word, style: .shout, x: 0.5, y: 0.3 + step, size: 0.11, capitals: true, tilt: -8)
+        bubble.pops = true
+        // A burst with no one to point at has no tail: its point stays inside the body.
+        bubble.tailX = bubble.x
+        bubble.tailY = bubble.y
+        project.panels[selected].bubbles.append(bubble)
+        persist()
+        refreshBubbleOverlay(thumbnails: true)
+        return bubble.id
+    }
+
+    /// The characters of the cast that stand on the open panel, in the order they were placed.
+    var membersOnPanel: [Cutout] {
+        var seen = Set<UUID>()
+        return currentPanel.cutouts.filter { cutout in
+            guard let member = cutout.member else { return false }
+            return seen.insert(member).inserted
+        }
+    }
+
+    /// Frames the open panel: the whole place, close on every character on it, or close on one of them.
+    func frame(_ shot: Shot) {
+        let wide = Double(canvasSize.width), high = Double(canvasSize.height)
+        let boxes: [CGRect]
+        switch shot {
+        case .whole:
+            if currentPanel.motion.usesClosePart { setMotion(.none) }
+            return
+        case .everyone:
+            boxes = currentPanel.cutouts.filter { $0.member != nil }.map { $0.box(canvasWidth: wide, canvasHeight: high) }
+        case .member(let id):
+            boxes = currentPanel.cutouts.filter { $0.member == id }.map { $0.box(canvasWidth: wide, canvasHeight: high) }
+        }
+        guard let close = Shots.close(on: boxes) else {
+            message = "No character from the cast stands on this panel yet. Add one under Cut-outs."
+            return
+        }
+        setClosePart(x: close.x, y: close.y, width: close.width, done: false)
+        // A push in or a pull back already uses the close part, so it keeps its move.
+        if !currentPanel.motion.usesClosePart {
+            project.panels[selected].motion = .closeUp
+        }
+        persist()
+        refreshPanelThumbnailsSoon()
+    }
+
+    /// The shot the open panel shows now, when it is one of the three.
+    var shotNow: Shot? {
+        guard currentPanel.motion.usesClosePart else { return .whole }
+        let wide = Double(canvasSize.width), high = Double(canvasSize.height)
+        func matches(_ boxes: [CGRect]) -> Bool {
+            guard let close = Shots.close(on: boxes) else { return false }
+            var twin = currentPanel
+            twin.zoomWidth = close.width
+            twin.zoomX = min(max(close.x, close.width / 2), 1 - close.width / 2)
+            twin.zoomY = min(max(close.y, close.width / 2), 1 - close.width / 2)
+            return abs(twin.zoomX - currentPanel.zoomX) < 0.005 && abs(twin.zoomY - currentPanel.zoomY) < 0.005 && abs(twin.zoomWidth - currentPanel.zoomWidth) < 0.005
+        }
+        let cast = currentPanel.cutouts.filter { $0.member != nil }
+        for member in membersOnPanel {
+            if matches(cast.filter { $0.member == member.member }.map { $0.box(canvasWidth: wide, canvasHeight: high) }) { return member.member.map(Shot.member) }
+        }
+        if cast.count > 1, matches(cast.map { $0.box(canvasWidth: wide, canvasHeight: high) }) { return .everyone }
+        return nil
     }
 }

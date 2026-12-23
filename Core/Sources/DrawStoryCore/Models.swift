@@ -52,6 +52,34 @@ public enum VoiceRoom: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// What a voice seems to come through: a phone, an old radio, a megaphone. It changes the sound of the voice
+/// itself, where a room (`VoiceRoom`) adds what comes back from the walls. Both can be on at once.
+public enum VoiceSound: String, Codable, CaseIterable, Sendable {
+    case none, phone, radio, megaphone, robot, wall, echo
+
+    public var label: String {
+        switch self {
+        case .none: return "Plain"
+        case .phone: return "Phone"
+        case .radio: return "Old radio"
+        case .megaphone: return "Megaphone"
+        case .robot: return "Robot"
+        case .wall: return "Behind a wall"
+        case .echo: return "Echo"
+        }
+    }
+
+    /// Seconds the sound goes on after the take's last word. Only the echo adds any.
+    public var tail: Double {
+        self == .echo ? 1.4 : 0
+    }
+
+    /// A sound this version does not know reads as none: the take is then played plain, not lost with its project.
+    public init(from decoder: Decoder) throws {
+        self = VoiceSound(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none
+    }
+}
+
 public struct StoryScene: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
     public var title: String
@@ -177,6 +205,25 @@ public struct SoundClip: Codable, Identifiable, Equatable, Sendable {
 }
 
 /// A drawing placed on a panel like a paper cut-out. It can slide to a second position while the panel plays.
+/// A small move a cut-out keeps making for as long as its panel shows.
+public enum CutoutWiggle: String, Codable, CaseIterable, Sendable {
+    case none, bob, sway, shake
+
+    public var label: String {
+        switch self {
+        case .none: return "Still"
+        case .bob: return "Bob"
+        case .sway: return "Sway"
+        case .shake: return "Shake"
+        }
+    }
+
+    // A move this version does not know reads as none, so one unknown word cannot make a project unreadable.
+    public init(from decoder: Decoder) throws {
+        self = CutoutWiggle(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none
+    }
+}
+
 public struct Cutout: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
     public var name: String
@@ -198,8 +245,27 @@ public struct Cutout: Codable, Identifiable, Equatable, Sendable {
     /// has another shape. With either one nil it is painted at `width` x `height`.
     public var openWidth: Double?
     public var openHeight: Double?
+    /// The pictures that follow the first when the cut-out is an action (`ProjectStore.cutoutFrameURL`, numbered
+    /// from 1), all the first one's size. 0 for a cut-out with one picture.
+    public var extraFrames: Int
+    /// How many steps of the project's rate each picture of an action shows.
+    public var frameHold: Int
+    /// How often an action plays: 0 for over and over, else that many times, after which it stays on its last picture.
+    public var plays: Int
+    public var wiggle: CutoutWiggle
+    /// Shows its eyes-shut picture (`ProjectStore.cutoutShutURL`) for a moment every few seconds.
+    public var blinks: Bool
+    /// The library's cast member it was placed from, which says whose line a panel's voice is and where a
+    /// bubble's tail and a close shot go. nil for any other cut-out.
+    public var member: UUID?
 
-    public init(id: UUID = UUID(), name: String, x: Double = 0.5, y: Double = 0.5, endX: Double? = nil, endY: Double? = nil, width: Double, height: Double, scale: Double = 1, flipped: Bool = false, talks: Bool = false, openWidth: Double? = nil, openHeight: Double? = nil) {
+    public init(id: UUID = UUID(), name: String, x: Double = 0.5, y: Double = 0.5, endX: Double? = nil, endY: Double? = nil, width: Double, height: Double, scale: Double = 1, flipped: Bool = false, talks: Bool = false, openWidth: Double? = nil, openHeight: Double? = nil, extraFrames: Int = 0, frameHold: Int = 2, plays: Int = 0, wiggle: CutoutWiggle = .none, blinks: Bool = false, member: UUID? = nil) {
+        self.extraFrames = max(0, extraFrames)
+        self.frameHold = min(max(frameHold, 1), Cutout.longestHold)
+        self.plays = min(max(plays, 0), Cutout.mostPlays)
+        self.wiggle = wiggle
+        self.blinks = blinks
+        self.member = member
         self.id = id
         self.name = name
         self.x = x
@@ -231,10 +297,89 @@ public struct Cutout: Codable, Identifiable, Equatable, Sendable {
         talks = try c.decodeIfPresent(Bool.self, forKey: .talks) ?? false
         openWidth = try c.decodeIfPresent(Double.self, forKey: .openWidth)
         openHeight = try c.decodeIfPresent(Double.self, forKey: .openHeight)
+        extraFrames = max(0, try c.decodeIfPresent(Int.self, forKey: .extraFrames) ?? 0)
+        frameHold = min(max(try c.decodeIfPresent(Int.self, forKey: .frameHold) ?? 2, 1), Cutout.longestHold)
+        plays = min(max(try c.decodeIfPresent(Int.self, forKey: .plays) ?? 0, 0), Cutout.mostPlays)
+        wiggle = try c.decodeIfPresent(CutoutWiggle.self, forKey: .wiggle) ?? .none
+        blinks = try c.decodeIfPresent(Bool.self, forKey: .blinks) ?? false
+        member = try c.decodeIfPresent(UUID.self, forKey: .member)
     }
 
     public var moves: Bool {
         endX != nil && endY != nil
+    }
+
+    /// The most pictures an action has, the longest one of them shows, and the most times it can be set to play.
+    public static let mostFrames = 24
+    public static let longestHold = 12
+    public static let mostPlays = 9
+
+    /// True when its picture or its place changes while the panel shows, apart from a slide from start to end.
+    public var isLively: Bool {
+        extraFrames > 0 || wiggle != .none || blinks
+    }
+
+    /// Which of an action's pictures shows `time` seconds into the panel: 0 is the first.
+    public func actionFrame(at time: Double, fps: Int) -> Int {
+        guard extraFrames > 0 else { return 0 }
+        let count = extraFrames + 1
+        // A hair is added before rounding down so a time that sits exactly on a step lands on that step.
+        let step = Int((max(0, time) * Double(max(1, fps)) + 0.0001).rounded(.down)) / max(1, frameHold)
+        if plays > 0, step >= count * plays { return count - 1 }
+        return step % count
+    }
+
+    /// Seconds for an action to play through once.
+    public func passLength(fps: Int) -> Double {
+        Double((extraFrames + 1) * max(1, frameHold)) / Double(max(1, fps))
+    }
+
+    /// How far its wiggle has moved it `time` seconds into the panel: right and down in canvas units, and a turn
+    /// about the middle of its lower edge in radians, clockwise as the picture is seen. All three are 0 at the
+    /// panel's start, so a still shows it where it was placed.
+    public func wiggleOffset(at time: Double) -> (dx: Double, dy: Double, turn: Double) {
+        let t = max(0, time)
+        switch wiggle {
+        case .none:
+            return (0, 0, 0)
+        case .bob:
+            return (0, -sin(2 * Double.pi * t / 1.2) * 0.035 * height * scale, 0)
+        case .sway:
+            return (0, 0, sin(2 * Double.pi * t / 1.8) * 5 * Double.pi / 180)
+        case .shake:
+            // A new place twelve times a second, the same on every run.
+            let step = Int((t * 12 + 0.0001).rounded(.down))
+            guard step > 0 else { return (0, 0, 0) }
+            func part(_ salt: UInt64) -> Double {
+                var value = UInt64(step) &* 0x9E3779B97F4A7C15 &+ salt
+                value ^= value >> 31
+                value = value &* 0xBF58476D1CE4E5B9
+                value ^= value >> 29
+                return Double(value % 2001) / 1000 - 1
+            }
+            let reach = 0.02 * max(width, height) * scale
+            return (part(1) * reach, part(2) * reach, 0)
+        }
+    }
+
+    /// Seconds from one blink to the next and how long the eyes stay shut.
+    public static let blinkEvery = 3.2
+    public static let blinkLength = 0.16
+
+    /// True while its eyes are shut `time` seconds into the panel. Never at the panel's start, and each cut-out
+    /// at its own moments, so two characters do not blink together.
+    public func isBlinking(at time: Double) -> Bool {
+        guard blinks else { return false }
+        let shift = Double(id.uuid.0 ^ id.uuid.9) / 255 * (Cutout.blinkEvery - 0.6)
+        let phase = (max(0, time) + shift).truncatingRemainder(dividingBy: Cutout.blinkEvery)
+        return phase >= Cutout.blinkEvery - Cutout.blinkLength
+    }
+
+    /// The part of the picture it covers at the panel's start, as a unit rectangle from the top left.
+    public func box(canvasWidth: Double, canvasHeight: Double) -> CGRect {
+        guard canvasWidth > 0, canvasHeight > 0 else { return .zero }
+        let wide = width * scale / canvasWidth, tall = height * scale / canvasHeight
+        return CGRect(x: x - wide / 2, y: y - tall / 2, width: wide, height: tall)
     }
 
     /// Its center at `progress` through the panel (0 at the start, 1 at the end).
@@ -441,6 +586,9 @@ public struct Bubble: Codable, Identifiable, Equatable, Sendable {
     /// The colors of the body, the outline and the letters. Plain text has no body: its letters are white with a
     /// dark edge for `night`, for a dark picture, and dark with a white edge for every other.
     public var color: BubbleColor
+    /// Jumps out when it comes into view: small, then a little too big, then its own size, over three steps of
+    /// `Bubble.popStep` seconds. For a POW or a BANG.
+    public var pops: Bool
 
     public init(id: UUID = UUID(), text: String = "", style: BubbleStyle = .speech, x: Double = 0.5, y: Double = 0.5, width: Double = Bubble.defaultWidth, size: Double = Bubble.defaultSize, tailX: Double? = nil, tailY: Double? = nil, start: Double = 0, duration: Double? = nil, font: BubbleFont = .standard, capitals: Bool = false, flipped: Bool = false, bodyWidth: Double = 1, bodyHeight: Double = 1, tilt: Double = 0, color: BubbleColor = .paper) {
         self.id = id
@@ -461,6 +609,23 @@ public struct Bubble: Codable, Identifiable, Equatable, Sendable {
         self.bodyHeight = bodyHeight
         self.tilt = tilt
         self.color = color
+        self.pops = false
+    }
+
+    /// Seconds each of a pop's three sizes shows, and the sizes.
+    public static let popStep = 1.0 / 12
+    public static let popSizes: [Double] = [0.55, 1.25, 1]
+
+    /// The bubble as it is painted `seconds` into its panel: itself, or while it pops a smaller or bigger copy
+    /// about the same center. The tail still runs to the same point.
+    public func popped(at seconds: Double) -> Bubble {
+        guard pops else { return self }
+        let step = Int(((seconds - start) / Bubble.popStep + 0.0001).rounded(.down))
+        guard step >= 0, step < Bubble.popSizes.count, Bubble.popSizes[step] != 1 else { return self }
+        var copy = self
+        copy.size = size * Bubble.popSizes[step]
+        copy.width = width * Bubble.popSizes[step]
+        return copy
     }
 
     // Written by hand so bubbles saved before they had a start, a length, a typeface, a body size, a tilt and a color still load.
@@ -484,6 +649,7 @@ public struct Bubble: Codable, Identifiable, Equatable, Sendable {
         bodyHeight = try c.decodeIfPresent(Double.self, forKey: .bodyHeight) ?? 1
         tilt = try c.decodeIfPresent(Double.self, forKey: .tilt) ?? 0
         color = try c.decodeIfPresent(BubbleColor.self, forKey: .color) ?? .paper
+        pops = try c.decodeIfPresent(Bool.self, forKey: .pops) ?? false
     }
 
     /// True while it is in view `seconds` into its panel: from `start` until `start + duration`, the end itself
@@ -501,11 +667,39 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
     public var sceneID: UUID?
     /// What happens or is said in the panel, in the author's words. Shown in Storyboard and Script, and as the caption.
     public var text: String
+    /// The stretch of the panel in which its pan or zoom happens, as shares of the panel's length. Before
+    /// `moveStart` the picture holds where the move begins, after `moveEnd` where it ends: 0 and 1 make the move
+    /// take the whole panel, as every move did before it could be timed.
+    public var moveStart: Double
+    public var moveEnd: Double
+    /// A line that says what to draw here, set by the kind of project it was started as. Shown while the panel
+    /// is empty and never in the video.
+    public var hint: String
+    /// Whose line the panel's text and voice are: a cast member of the library. A cut-out placed from that
+    /// member is the one whose mouth moves. nil when nobody in the cast speaks it.
+    public var speaker: UUID?
+    /// How the line is said, which picks the kind of bubble it is put in.
+    public var lineForm: LineForm
     /// Length of the recorded voice in seconds. nil when the panel has no voice.
     public var voiceDuration: Double?
     public var voiceEffect: VoiceEffect
     /// The room the voice sounds in. The take itself is kept as recorded.
     public var voiceRoom: VoiceRoom
+    /// How strong the room is next to the voice: 1 is the room as it was built, 0 none of it, up to
+    /// `Panel.roomAmounts`' upper end for a voice that is nearly lost in it.
+    public var voiceRoomAmount: Double
+    /// How long the room rings, as a factor on its own ring time, inside `Panel.roomTails`.
+    public var voiceRoomTail: Double
+    /// Whether what comes back is duller (toward -1) or brighter (toward 1) than the room as it was built.
+    public var voiceRoomTone: Double
+    /// What the voice seems to come through. The take itself is kept as recorded.
+    public var voiceSound: VoiceSound
+    /// How far away the voice sounds, from 0 (close, as recorded) to 1: quieter, with fewer of its high pitches,
+    /// and with more of the room when it is in one.
+    public var voiceDistance: Double
+    /// Bass and treble, each from -1 to 1 with 0 as recorded. A whole step either way is `VoiceTone.shelf` dB.
+    public var voiceBass: Double
+    public var voiceTreble: Double
     /// True when steady background noise is taken out of the voice (`NoiseCleaner`) when it is played and in the
     /// video. The take itself is kept as recorded, so this can be turned off again.
     public var voiceClean: Bool
@@ -560,7 +754,19 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
         self.blackPage = false
         self.fadeIn = false
         self.fadeOut = false
+        self.moveStart = 0
+        self.moveEnd = 1
+        self.hint = ""
+        self.speaker = nil
+        self.lineForm = .said
         self.voiceRoom = .none
+        self.voiceRoomAmount = 1
+        self.voiceRoomTail = 1
+        self.voiceRoomTone = 0
+        self.voiceSound = .none
+        self.voiceDistance = 0
+        self.voiceBass = 0
+        self.voiceTreble = 0
         self.voiceClean = false
         self.voiceVolume = 1
         self.dissolveIn = false
@@ -598,10 +804,36 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
         fadeIn = try c.decodeIfPresent(Bool.self, forKey: .fadeIn) ?? false
         fadeOut = try c.decodeIfPresent(Bool.self, forKey: .fadeOut) ?? false
         voiceRoom = try c.decodeIfPresent(VoiceRoom.self, forKey: .voiceRoom) ?? .none
+        let mix = RoomMix(amount: try c.decodeIfPresent(Double.self, forKey: .voiceRoomAmount) ?? 1,
+                          tail: try c.decodeIfPresent(Double.self, forKey: .voiceRoomTail) ?? 1,
+                          tone: try c.decodeIfPresent(Double.self, forKey: .voiceRoomTone) ?? 0)
+        voiceRoomAmount = mix.amount
+        voiceRoomTail = mix.tail
+        voiceRoomTone = mix.tone
+        voiceSound = try c.decodeIfPresent(VoiceSound.self, forKey: .voiceSound) ?? .none
+        let tone = VoiceTone(bass: try c.decodeIfPresent(Double.self, forKey: .voiceBass) ?? 0,
+                             treble: try c.decodeIfPresent(Double.self, forKey: .voiceTreble) ?? 0,
+                             distance: try c.decodeIfPresent(Double.self, forKey: .voiceDistance) ?? 0)
+        voiceBass = tone.bass
+        voiceTreble = tone.treble
+        voiceDistance = tone.distance
         voiceClean = try c.decodeIfPresent(Bool.self, forKey: .voiceClean) ?? false
         let volume = try c.decodeIfPresent(Double.self, forKey: .voiceVolume) ?? 1
         voiceVolume = volume.isFinite ? min(max(volume, Panel.volumes.lowerBound), Panel.volumes.upperBound) : 1
         dissolveIn = try c.decodeIfPresent(Bool.self, forKey: .dissolveIn) ?? false
+        speaker = try c.decodeIfPresent(UUID.self, forKey: .speaker)
+        hint = try c.decodeIfPresent(String.self, forKey: .hint) ?? ""
+        moveStart = try c.decodeIfPresent(Double.self, forKey: .moveStart) ?? 0
+        moveEnd = try c.decodeIfPresent(Double.self, forKey: .moveEnd) ?? 1
+        lineForm = try c.decodeIfPresent(LineForm.self, forKey: .lineForm) ?? .said
+    }
+
+    /// Whether a cut-out's mouth moves with this panel's voice: one that talks, and when the panel has a speaker
+    /// and the cut-out is a cast member, only the speaker's.
+    public func mouthMoves(for cutout: Cutout) -> Bool {
+        guard cutout.talks else { return false }
+        guard let speaker, let member = cutout.member else { return true }
+        return member == speaker
     }
 
     /// The quietest and the loudest a voice can be set, as a factor on its recorded level: 12 dB down to 12 dB up.
@@ -609,14 +841,45 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
 
     /// True when the voice is not played as it was recorded: the exporter and the players then render it first.
     public var voiceIsProcessed: Bool {
-        voiceEffect != .normal || voiceRoom != .none || voiceClean || abs(voiceVolume - 1) > 0.005
+        voiceEffect != .normal || voiceSound != .none || voiceRoom != .none || voiceClean || abs(voiceVolume - 1) > 0.005 || !voiceTone.isPlain
+    }
+
+    /// Bass, treble and distance together, kept inside their limits.
+    public var voiceTone: VoiceTone {
+        get { VoiceTone(bass: voiceBass, treble: voiceTreble, distance: voiceDistance) }
+        set {
+            voiceBass = newValue.bass
+            voiceTreble = newValue.treble
+            voiceDistance = newValue.distance
+        }
+    }
+
+    /// The limits of the three room settings.
+    public static let roomAmounts: ClosedRange<Double> = 0...1.5
+    public static let roomTails: ClosedRange<Double> = 0.5...2
+    public static let roomTones: ClosedRange<Double> = -1...1
+
+    /// The panel's three room settings together, kept inside their limits.
+    public var roomMix: RoomMix {
+        get { RoomMix(amount: voiceRoomAmount, tail: voiceRoomTail, tone: voiceRoomTone) }
+        set {
+            voiceRoomAmount = newValue.amount
+            voiceRoomTail = newValue.tail
+            voiceRoomTone = newValue.tone
+        }
+    }
+
+    /// Seconds the voice goes on sounding after its last word: the room's ring, longer when the ring is set
+    /// longer, and the echo's repeats.
+    public var voiceTail: Double {
+        (voiceRoom == .none ? 0 : voiceRoom.tail * max(1, roomMix.tail)) + voiceSound.tail
     }
 
     /// True when the picture changes between video frames even though the drawing does not: a pan or zoom, a
     /// sliding cut-out, a fade or a dissolve.
     public var isAnimatedStill: Bool {
         // A close-up shows one part for its whole length, so its picture does not change either.
-        (motion != .none && motion != .closeUp) || fadeIn || fadeOut || dissolveIn || cutouts.contains { $0.moves }
+        (motion != .none && motion != .closeUp) || fadeIn || fadeOut || dissolveIn || cutouts.contains { $0.moves || $0.isLively }
     }
 
     /// How much of the panel before still shows over this one `time` seconds in: 1 at the cut, 0 once the
@@ -657,9 +920,19 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
         return CGRect(x: x, y: y, width: width, height: width)
     }
 
+    /// The least of a panel a move may take.
+    public static let shortestMove = 0.1
+
+    /// How far the pan or zoom has come at `progress` through the panel: 0 until `moveStart`, 1 from `moveEnd`.
+    public func moveProgress(at progress: Double) -> Double {
+        let from = min(max(moveStart.isFinite ? moveStart : 0, 0), 1 - Panel.shortestMove)
+        let to = min(max(moveEnd.isFinite ? moveEnd : 1, from + Panel.shortestMove), 1)
+        return min(max((progress - from) / (to - from), 0), 1)
+    }
+
     /// The part of the picture that fills the screen at `progress` through the panel.
     public func visibleRect(at progress: Double) -> CGRect {
-        motion.visibleRect(at: progress, close: closeRect)
+        motion.visibleRect(at: moveProgress(at: progress), close: closeRect)
     }
 
     public static let defaultStillDuration: Double = 2.0
@@ -711,12 +984,25 @@ public struct TextCard: Codable, Equatable, Sendable {
     public var text: String
     public var secondLine: String
     public var seconds: Double
+    /// White words on a black page, where a card is otherwise dark words on white.
+    public var blackPage: Bool
 
-    public init(enabled: Bool = false, text: String = "", secondLine: String = "", seconds: Double = 3) {
+    public init(enabled: Bool = false, text: String = "", secondLine: String = "", seconds: Double = 3, blackPage: Bool = false) {
         self.enabled = enabled
         self.text = text
         self.secondLine = secondLine
         self.seconds = seconds
+        self.blackPage = blackPage
+    }
+
+    // Written by hand so a card saved before it could be black still loads.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        secondLine = try c.decodeIfPresent(String.self, forKey: .secondLine) ?? ""
+        seconds = try c.decodeIfPresent(Double.self, forKey: .seconds) ?? 3
+        blackPage = try c.decodeIfPresent(Bool.self, forKey: .blackPage) ?? false
     }
 }
 
@@ -725,7 +1011,9 @@ public struct StoryProject: Codable, Identifiable, Equatable, Sendable {
     // loop, talking cut-outs, scene backgrounds, the video's shape, the headline) when they save. Sync and restore
     // leave a file with a higher number alone, so the number has to go up whenever an older version would lose
     // something.
-    public static let currentFormat = 8
+    // 11 since 0.13.0: a frame's drawing file can hold paint, and panels, cut-outs and bubbles have keys an older
+    // version would drop (actions, wiggles, cast, speakers, pops, the voice's tone).
+    public static let currentFormat = 11
 
     public var formatVersion: Int
     public var id: UUID
@@ -749,8 +1037,13 @@ public struct StoryProject: Codable, Identifiable, Equatable, Sendable {
     /// A line for the band above the picture, drawn in capitals on every frame of a video whose shape has bands
     /// (`VideoShape.hasBands`). Other shapes do not show it. Empty for none.
     public var headline: String
+    /// The colors picked for this project beyond the standard inks, newest first, at most `InkColor.most`.
+    public var palette: [InkColor]
     /// Music under the whole video. It repeats to fill the length and gets quieter while a voice plays.
     public var music: SoundClip?
+    /// How much of its own volume the music keeps while a voice plays, from 0 (silent under a voice) to 1 (it
+    /// does not drop at all).
+    public var musicUnderVoice: Double
     /// The shape the person chose for the MP4. It is only kept here: `VideoExporter` takes its shape from the
     /// caller. Saved under `shape` as the case's name.
     public var shape: VideoShape
@@ -801,7 +1094,9 @@ public struct StoryProject: Codable, Identifiable, Equatable, Sendable {
         self.showCaptions = false
         self.wordCaptions = false
         self.headline = ""
+        self.palette = []
         self.music = nil
+        self.musicUnderVoice = VideoExporter.duckedShare
         self.shape = .asDrawn
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -823,7 +1118,10 @@ public struct StoryProject: Codable, Identifiable, Equatable, Sendable {
         showCaptions = try c.decodeIfPresent(Bool.self, forKey: .showCaptions) ?? false
         wordCaptions = try c.decodeIfPresent(Bool.self, forKey: .wordCaptions) ?? false
         headline = try c.decodeIfPresent(String.self, forKey: .headline) ?? ""
+        palette = Array((try c.decodeIfPresent([InkColor].self, forKey: .palette) ?? []).prefix(InkColor.most))
         music = try c.decodeIfPresent(SoundClip.self, forKey: .music)
+        let under = try c.decodeIfPresent(Double.self, forKey: .musicUnderVoice) ?? VideoExporter.duckedShare
+        musicUnderVoice = under.isFinite ? min(max(under, 0), 1) : VideoExporter.duckedShare
         if let saved = try c.decodeIfPresent(VideoShape.self, forKey: .shape) {
             shape = saved
         } else {
@@ -1048,36 +1346,75 @@ public enum ScriptText {
 
 /// A starting point for a new project. It only sets the shape, the panel count and the timing; all of it can be changed later.
 public enum ProjectTemplate: String, CaseIterable, Sendable {
-    case blank, fourPanels, tallShort, stopMotion
+    case talk, fourPanels, loop, tallShort, words, stopMotion, blank
 
     public var name: String {
         switch self {
-        case .blank: return "Blank"
-        case .fourPanels: return "Four-panel gag"
-        case .tallShort: return "15-second short"
-        case .stopMotion: return "Stop motion"
+        case .talk: return "A conversation"
+        case .fourPanels: return "A comic, panel by panel"
+        case .loop: return "A drawing that moves"
+        case .tallShort: return "A 15-second short"
+        case .words: return "Words on screens"
+        case .stopMotion: return "Stop motion with the camera"
+        case .blank: return "Just draw"
         }
     }
 
     public var detail: String {
         switch self {
-        case .blank: return "One empty panel, wide"
+        case .talk: return "Four shots: wide, close on one, close on the other, wide"
         case .fourPanels: return "Four panels, each as long as its voice"
+        case .loop: return "One panel of frames that plays over and over"
         case .tallShort: return "Tall 9:16, five panels of 3 seconds"
+        case .words: return "Three black screens of white words, no drawing"
         case .stopMotion: return "Photos as frames, 8 steps a second"
+        case .blank: return "One empty panel, wide"
+        }
+    }
+
+    /// What each panel of a new project asks for, in order.
+    public var hints: [String] {
+        switch self {
+        case .talk:
+            return ["Wide: the place, with both of them in the picture.", "Close on the first one. Record what they say.", "Close on the other one. Record the answer.", "Wide again: how it ends."]
+        case .fourPanels:
+            return ["Set it up: who and where.", "Something happens.", "It gets worse.", "The punch line."]
+        case .loop:
+            return ["Draw it, then Add frame in Draw and change it a little. Three frames already move."]
+        case .tallShort:
+            return ["The hook: one picture that makes them stay.", "What it is about.", "The turn.", "The pay-off.", "The last picture, and what to do next."]
+        case .words:
+            return ["The first line. Add the words under Text and bubbles.", "The second line.", "The last line."]
+        case .stopMotion:
+            return ["Take the first photo in Draw, move the thing a little, take the next."]
+        case .blank:
+            return []
         }
     }
 
     public func make(title: String) -> StoryProject {
+        var project: StoryProject
         switch self {
         case .blank:
-            return StoryProject(title: title)
-        case .fourPanels:
-            return StoryProject(title: title, panels: (0..<4).map { _ in Panel() })
+            project = StoryProject(title: title)
+        case .talk, .fourPanels:
+            project = StoryProject(title: title, panels: (0..<4).map { _ in Panel() })
+        case .loop:
+            project = StoryProject(title: title)
         case .tallShort:
-            return StoryProject(title: title, width: 1080, height: 1920, panels: (0..<5).map { _ in Panel(stillDuration: 3) })
+            project = StoryProject(title: title, width: 1080, height: 1920, panels: (0..<5).map { _ in Panel(stillDuration: 3) })
+        case .words:
+            project = StoryProject(title: title, panels: (0..<3).map { _ in
+                var panel = Panel(stillDuration: 3)
+                panel.blackPage = true
+                return panel
+            })
         case .stopMotion:
-            return StoryProject(title: title, framesPerSecond: 8)
+            project = StoryProject(title: title, framesPerSecond: 8)
         }
+        for (index, hint) in hints.enumerated() where project.panels.indices.contains(index) {
+            project.panels[index].hint = hint
+        }
+        return project
     }
 }

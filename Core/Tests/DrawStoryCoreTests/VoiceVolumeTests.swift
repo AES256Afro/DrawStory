@@ -36,8 +36,8 @@ final class VoiceVolumeTests: XCTestCase {
         XCTAssertEqual(none.voiceVolume, Panel.volumes.lowerBound)
     }
 
-    func testTheFormatIsEightBecauseAnOlderVersionWouldDropTheVolumeAndTheDissolve() {
-        XCTAssertEqual(StoryProject.currentFormat, 8)
+    func testTheFormatIsAtLeastEightBecauseAnOlderVersionWouldDropTheVolumeAndTheDissolve() {
+        XCTAssertGreaterThanOrEqual(StoryProject.currentFormat, 8)
     }
 
     // MARK: Measuring

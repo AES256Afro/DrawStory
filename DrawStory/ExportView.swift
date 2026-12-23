@@ -270,6 +270,11 @@ struct ExportView: View {
                         Text("Share to another app")
                     }
                     .buttonStyle(FlatButtonStyle(kind: .dark, height: 44))
+                    if let files = FilesLink.folder(of: exported) {
+                        Button("Show in Files") { UIApplication.shared.open(files) }
+                            .buttonStyle(FlatButtonStyle(height: 44))
+                            .accessibilityLabel("Open the folder this export is in, in the Files app")
+                    }
                 }
             }
 

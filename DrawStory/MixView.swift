@@ -355,9 +355,21 @@ struct MixView: View {
         var panels: [Block] = []
         var voices: [Block] = []
         var sounds: [Block] = []
+        var actions: [Block] = []
         for entry in timeline {
             let panel = editor.project.panels[entry.index]
             let chosen = entry.index == editor.selected
+            let playing = panel.cutouts.filter { $0.extraFrames > 0 }
+            if let first = playing.first {
+                // One block for a panel's actions, so two on one panel do not lie on top of each other. An action
+                // set to play a number of times is as long as that; one that goes over and over fills the panel.
+                let lengths = playing.map { cutout in
+                    cutout.plays > 0 ? min(cutout.passLength(fps: editor.project.framesPerSecond) * Double(cutout.plays), entry.duration) : entry.duration
+                }
+                let how = first.plays > 0 ? "\(first.plays) \(first.plays == 1 ? "time" : "times")" : "over and over"
+                let title = playing.count == 1 ? "\(first.name), \(how)" : playing.map(\.name).joined(separator: ", ")
+                actions.append(Block(start: entry.start, length: lengths.max() ?? entry.duration, title: title, color: Theme.accent, text: Theme.ink, panel: entry.index))
+            }
             panels.append(Block(start: entry.start, length: entry.duration, title: editor.project.label(forPanelAt: entry.index), color: chosen ? .white : Theme.line, text: Theme.ink, outlined: chosen, panel: entry.index))
             if let voice = panel.voiceDuration {
                 let volume = abs(panel.voiceVolume - 1) > 0.005 ? ", \(Int((panel.voiceVolume * 100).rounded())) percent" : ""
@@ -420,6 +432,10 @@ struct MixView: View {
             ruler(total: total)
             row("Panels", panels, total: total)
             row("Voice", voices, total: total)
+            // Only a story that uses actions has this row, so every other one keeps its four.
+            if !actions.isEmpty {
+                row("Actions", actions, total: total)
+            }
             row("Sounds", sounds, total: total)
             row("Music", music, total: total)
         }
@@ -544,6 +560,17 @@ struct MixView: View {
                 ForEach(panel.sounds) { sound in
                     soundControls(sound, kept: kept.contains(sound.id))
                 }
+                Text("Sounds that come with the app. A tap adds one to this panel:")
+                    .font(.brand(14))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach(MadeSound.allCases, id: \.self) { sound in
+                        Button(sound.label) { editor.addMadeSound(sound) }
+                            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
+                            .accessibilityLabel("Add the sound \(sound.label) to this panel")
+                    }
+                }
 
                 SectionLabel("Pan, zoom or close-up").padding(.top, 4)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
@@ -562,6 +589,15 @@ struct MixView: View {
                     closePartControls(panel)
                 }
 
+                if panel.motion != .none, panel.motion != .closeUp {
+                    // A move can start late or end early, and the picture holds before and after it.
+                    StepGauge(title: "The move starts", value: panel.moveStart < 0.001 ? "With the panel" : "\(Int((panel.moveStart * 100).rounded())) % in", share: panel.moveStart,
+                              lessLabel: "Earlier", moreLabel: "Later", canLess: panel.moveStart > 0.001, canMore: panel.moveStart < panel.moveEnd - Panel.shortestMove - 0.001,
+                              less: { editor.setMoveTiming(start: panel.moveStart - 0.1, end: panel.moveEnd) }, more: { editor.setMoveTiming(start: panel.moveStart + 0.1, end: panel.moveEnd) })
+                    StepGauge(title: "The move ends", value: panel.moveEnd > 0.999 ? "With the panel" : "\(Int((panel.moveEnd * 100).rounded())) % in", share: panel.moveEnd,
+                              lessLabel: "Earlier", moreLabel: "Later", canLess: panel.moveEnd > panel.moveStart + Panel.shortestMove + 0.001, canMore: panel.moveEnd < 0.999,
+                              less: { editor.setMoveTiming(start: panel.moveStart, end: panel.moveEnd - 0.1) }, more: { editor.setMoveTiming(start: panel.moveStart, end: panel.moveEnd + 0.1) })
+                }
                 SectionLabel("Fade and dissolve").padding(.top, 4)
                 CheckBox(isOn: panel.dissolveIn, label: "Dissolve out of the panel before") {
                     editor.setDissolve(!panel.dissolveIn)
@@ -596,6 +632,9 @@ struct MixView: View {
                         Button("Remove") { editor.removeMusic() }
                             .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     }
+                    StepGauge(title: "Under a voice the music keeps", value: "\(Int((editor.project.musicUnderVoice * 100).rounded())) % of its volume", share: editor.project.musicUnderVoice,
+                              canLess: editor.project.musicUnderVoice > 0.001, canMore: editor.project.musicUnderVoice < 0.999,
+                              less: { editor.changeMusicUnderVoice(by: -0.1) }, more: { editor.changeMusicUnderVoice(by: 0.1) })
                 } else {
                     Text("None yet. Music repeats to the end of the video and gets quieter while a voice plays.")
                         .font(.brand(14))

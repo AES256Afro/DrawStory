@@ -16,6 +16,12 @@ final class AppSettings {
     private(set) var countIn: Bool
     /// Voice recordings go through the system's voice processing, which takes out steady background noise.
     private(set) var reduceNoise: Bool
+    /// Shows one line under the tabs that says what the open screen is for.
+    private(set) var showHelp: Bool
+    /// Goes to the next panel when a voice take ends in Quick, so a story can be recorded in one run.
+    private(set) var advanceAfterTake: Bool
+    /// Lines over the page that are not part of the drawing.
+    private(set) var guides: PageGuides
 
     init() {
         let defaults = UserDefaults.standard
@@ -24,6 +30,28 @@ final class AppSettings {
         tapToUndo = defaults.object(forKey: "settings.tapToUndo") as? Bool ?? true
         countIn = defaults.bool(forKey: "settings.countIn")
         reduceNoise = AppSettings.reduceNoiseIsOn
+        showHelp = defaults.object(forKey: "settings.showHelp") as? Bool ?? true
+        advanceAfterTake = AppSettings.advanceAfterTakeIsOn
+        guides = PageGuides(rawValue: defaults.string(forKey: "settings.guides") ?? "") ?? .none
+    }
+
+    static var advanceAfterTakeIsOn: Bool {
+        UserDefaults.standard.bool(forKey: "settings.advanceAfterTake")
+    }
+
+    func setAdvanceAfterTake(_ on: Bool) {
+        advanceAfterTake = on
+        UserDefaults.standard.set(on, forKey: "settings.advanceAfterTake")
+    }
+
+    func setGuides(_ guides: PageGuides) {
+        self.guides = guides
+        UserDefaults.standard.set(guides.rawValue, forKey: "settings.guides")
+    }
+
+    func setShowHelp(_ on: Bool) {
+        showHelp = on
+        UserDefaults.standard.set(on, forKey: "settings.showHelp")
     }
 
     func setLeftHanded(_ on: Bool) {
@@ -63,6 +91,9 @@ final class LibraryModel {
     let store: LibraryStore
     private(set) var index: LibraryIndex
     private(set) var stampImages: [UUID: UIImage] = [:]
+    /// The first picture of each action and each cast member's usual picture, for the lists.
+    private(set) var actionImages: [UUID: UIImage] = [:]
+    private(set) var castImages: [UUID: UIImage] = [:]
     var message: String?
     /// Told when a stamp or sound is removed here, so the sync can pass the removal on.
     @ObservationIgnored var onRemoveStamp: ((UUID) -> Void)?
@@ -74,6 +105,72 @@ final class LibraryModel {
         for stamp in index.stamps {
             stampImages[stamp.id] = UIImage(contentsOfFile: store.stampImageURL(stamp.id).path)
         }
+        loadActionsAndCast()
+    }
+
+    private func loadActionsAndCast() {
+        let actions = Set(index.actions.map(\.id)), cast = Set(index.cast.map(\.id))
+        for id in actionImages.keys where !actions.contains(id) { actionImages[id] = nil }
+        for id in castImages.keys where !cast.contains(id) { castImages[id] = nil }
+        for action in index.actions where actionImages[action.id] == nil {
+            actionImages[action.id] = UIImage(contentsOfFile: store.actionImageURL(action.id, frame: 0).path)
+        }
+        for member in index.cast where castImages[member.id] == nil {
+            castImages[member.id] = UIImage(contentsOfFile: store.castImageURL(member.id).path)
+        }
+    }
+
+    /// Keeps frames as an action. False, with a message, when it could not be kept.
+    @discardableResult
+    func addAction(name: String, frames: KeptFrames, hold: Int) -> Bool {
+        do {
+            guard try store.addAction(name: name, pictures: frames.pictures, drawings: frames.drawings, width: frames.width, height: frames.height, hold: hold) != nil else {
+                message = "An action needs at least two frames. A single drawing is kept as a stamp."
+                return false
+            }
+            index = store.load()
+            loadActionsAndCast()
+            return true
+        } catch {
+            message = "The action could not be saved: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func removeAction(_ id: UUID) {
+        try? store.removeAction(id)
+        index = store.load()
+        loadActionsAndCast()
+    }
+
+    /// Keeps a panel's frames as a character: frame 1 is how it looks, frame 2 has the mouth open, frame 3 the eyes shut.
+    @discardableResult
+    func addCast(name: String, frames: KeptFrames) -> Bool {
+        guard let picture = frames.pictures.first else { return false }
+        do {
+            try store.addCast(name: name, picture: picture, open: frames.pictures.count > 1 ? frames.pictures[1] : nil, shut: frames.pictures.count > 2 ? frames.pictures[2] : nil, width: frames.width, height: frames.height)
+            index = store.load()
+            loadActionsAndCast()
+            return true
+        } catch {
+            message = "The character could not be saved: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func updateCast(_ member: CastMember) {
+        do {
+            try store.updateCast(member)
+            index = store.load()
+        } catch {
+            message = "The character could not be saved: \(error.localizedDescription)"
+        }
+    }
+
+    func removeCast(_ id: UUID) {
+        try? store.removeCast(id)
+        index = store.load()
+        loadActionsAndCast()
     }
 
     func addStamp(name: String, drawing: Data, image: Data, width: Double, height: Double) {
@@ -127,6 +224,7 @@ final class LibraryModel {
         for stamp in index.stamps where stampImages[stamp.id] == nil {
             stampImages[stamp.id] = UIImage(contentsOfFile: store.stampImageURL(stamp.id).path)
         }
+        loadActionsAndCast()
     }
 
     func stampDrawing(_ id: UUID) -> Data? {
@@ -160,6 +258,20 @@ final class LibraryModel {
         for stamp in index.stamps where stampImages[stamp.id] == nil {
             stampImages[stamp.id] = UIImage(contentsOfFile: store.stampImageURL(stamp.id).path)
         }
+        loadActionsAndCast()
         return result
+    }
+}
+
+/// Lines shown over the page while drawing. They are never in a picture or a video.
+enum PageGuides: String, CaseIterable {
+    case none, thirds, phone
+
+    var label: String {
+        switch self {
+        case .none: return "None"
+        case .thirds: return "Thirds"
+        case .phone: return "Phone"
+        }
     }
 }

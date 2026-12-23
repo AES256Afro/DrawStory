@@ -8,6 +8,10 @@ enum Theme {
     static let mute = Color(red: 0x4D / 255, green: 0x50 / 255, blue: 0x58 / 255)
     static let line = Color(red: 0xDA / 255, green: 0xDA / 255, blue: 0xD3 / 255)
     static let lineStrong = Color(red: 0xBD / 255, green: 0xBD / 255, blue: 0xB4 / 255)
+    /// The frames before the open one show faintly in this color and the frame after in the other, so the two
+    /// are told apart from each other and from the ink of the open frame.
+    static let onionBefore = Color(red: 0xC2 / 255, green: 0x41 / 255, blue: 0x0C / 255)
+    static let onionAfter = Color(red: 0x1D / 255, green: 0x4E / 255, blue: 0xD8 / 255)
     static let ground = Color(red: 0xF5 / 255, green: 0xF5 / 255, blue: 0xF1 / 255)
     /// The yellow. Only ever a fill: on white its contrast is under 2 to 1, too faint for text or a thin outline.
     static let accent = Color(red: 0xF2 / 255, green: 0xB7 / 255, blue: 0x05 / 255)

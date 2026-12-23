@@ -6,6 +6,28 @@ import Foundation
 /// every device, and how long it rings can be measured. The design is the common one of eight comb filters side by
 /// side followed by four all-pass filters (Schroeder's, with Moorer's damping, as in Freeverb), behind a single
 /// repeating echo for the nearest hard wall.
+/// How a room is set for one voice: how strong it is next to the voice, how long it rings, and how dull or bright
+/// what comes back is. `standard` is the room as it was built.
+public struct RoomMix: Equatable, Sendable {
+    /// 0 is none of the room, 1 the room as built, 1.5 a voice nearly lost in it.
+    public var amount: Double
+    /// A factor on the room's ring time, 0.5 to 2.
+    public var tail: Double
+    /// -1 is as dull as it goes, 0 the room as built, 1 as bright as it goes.
+    public var tone: Double
+
+    public static let standard = RoomMix()
+
+    public init(amount: Double = 1, tail: Double = 1, tone: Double = 0) {
+        func inside(_ value: Double, _ range: ClosedRange<Double>, or standard: Double) -> Double {
+            value.isFinite ? min(max(value, range.lowerBound), range.upperBound) : standard
+        }
+        self.amount = inside(amount, Panel.roomAmounts, or: 1)
+        self.tail = inside(tail, Panel.roomTails, or: 1)
+        self.tone = inside(tone, Panel.roomTones, or: 0)
+    }
+}
+
 enum RoomReverb {
     /// What sets one room apart from another.
     struct Shape: Equatable {
@@ -51,9 +73,14 @@ enum RoomReverb {
 
     /// The take in the room. The result is longer than the take by the room's tail, so the ring can die away, and
     /// the voice itself keeps its level. A take in no room comes back as it is.
-    static func apply(_ room: VoiceRoom, to samples: [Float], sampleRate: Double) -> [Float] {
-        guard let shape = shape(for: room), sampleRate > 0, !samples.isEmpty else { return samples }
-        let total = samples.count + Int(room.tail * sampleRate)
+    static func apply(_ room: VoiceRoom, to samples: [Float], sampleRate: Double, mix: RoomMix = .standard) -> [Float] {
+        guard var shape = shape(for: room), sampleRate > 0, !samples.isEmpty else { return samples }
+        shape.ringTime *= mix.tail
+        // Brighter loses less of the high pitches on each crossing, duller more.
+        shape.dullness = min(max(shape.dullness - Float(mix.tone) * 0.3, 0.02), 0.9)
+        let amount = Float(mix.amount)
+        // A longer ring needs a longer file. A shorter one keeps the room's own, so a panel's sound never ends earlier than before.
+        let total = samples.count + Int(room.tail * max(1, mix.tail) * sampleRate)
         let scale = sampleRate / 44_100
 
         // The echo off the nearest wall, which goes on echoing a little quieter each time.
@@ -108,7 +135,7 @@ enum RoomReverb {
         var result = [Float](repeating: 0, count: total)
         var peak: Float = 0
         for n in 0..<total {
-            let value = (n < samples.count ? samples[n] : 0) + echo[n] + ring[n] * shape.ring * 3
+            let value = (n < samples.count ? samples[n] : 0) + (echo[n] + ring[n] * shape.ring * 3) * amount
             result[n] = value
             peak = max(peak, abs(value))
         }

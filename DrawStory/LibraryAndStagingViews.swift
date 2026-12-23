@@ -8,6 +8,8 @@ struct LibraryView: View {
     var editor: EditorModel
     @Environment(LibraryModel.self) private var library
     @State private var stampName = ""
+    @State private var actionName = ""
+    @State private var castName = ""
     @State private var stampToRemove: StampInfo?
     @State private var confirmEmptyTrash = false
     @State private var search = ""
@@ -66,6 +68,8 @@ struct LibraryView: View {
                             stampCard(stamp)
                         }
                     }
+                    actionsSection
+                    castSection
                     SectionLabel("Sounds").padding(.top, 6)
                     if library.index.sounds.isEmpty {
                         Text("No sounds yet. In Play and mix, \"Keep in library\" on a sound puts it here for other projects.")
@@ -111,6 +115,147 @@ struct LibraryView: View {
         return wanted.isEmpty || name.localizedCaseInsensitiveContains(wanted)
     }
 
+    private var panelName: String { "panel \(editor.project.label(forPanelAt: editor.selected))" }
+
+    // MARK: Actions
+
+    @ViewBuilder private var actionsSection: some View {
+        let frames = editor.currentPanel.frames.count
+        SectionLabel("Actions").padding(.top, 6)
+        HStack(spacing: 8) {
+            TextField("Name for a new action", text: $actionName)
+                .fieldBox()
+                .accessibilityLabel("Name for a new action")
+            Button {
+                guard let kept = editor.keptFrames() else {
+                    editor.message = "This panel has no drawing to save."
+                    return
+                }
+                if library.addAction(name: actionName, frames: kept, hold: editor.currentFrame.hold) { actionName = "" }
+            } label: { Text("Save the panel's frames as an action").fixedSize() }
+                .buttonStyle(FlatButtonStyle(kind: .accent, height: 44, fontSize: 15))
+                .disabled(frames < 2)
+        }
+        Text(frames < 2 ? "An action is a few frames kept under a name: a wave, a nod, a jump. Draw one in Draw as a panel with two or more frames, then save it here. The open panel (\(panelName)) has one frame." : "Saves the \(min(frames, Cutout.mostFrames)) frames of \(panelName) as one action. It can lie over any panel of any project and play there, or its frames can be added to a panel to draw on.")
+            .font(.brand(14))
+            .foregroundStyle(Theme.mute)
+            .fixedSize(horizontal: false, vertical: true)
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+            ForEach(library.index.actions.filter { matches($0.name) }) { action in
+                card(picture: library.actionImages[action.id], name: action.name, note: "\(action.frames) pictures") {
+                    Button("Lay over \(panelName)") {
+                        editor.placeAction(action, from: library.store)
+                        editor.tab = .staging
+                    }
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                    .accessibilityLabel("Lay \(action.name) over \(panelName), where it plays")
+                    Button("Add its frames here") {
+                        editor.addFrames(of: action, from: library.store)
+                        editor.tab = .draw
+                    }
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                    .accessibilityLabel("Add the frames of \(action.name) to \(panelName)")
+                    Button("Remove") { library.removeAction(action.id) }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                        .accessibilityLabel("Remove \(action.name)")
+                }
+            }
+        }
+    }
+
+    // MARK: Cast
+
+    @ViewBuilder private var castSection: some View {
+        let frames = editor.currentPanel.frames.count
+        SectionLabel("Cast").padding(.top, 6)
+        HStack(spacing: 8) {
+            TextField("Name for a new character", text: $castName)
+                .fieldBox()
+                .accessibilityLabel("Name for a new character")
+            Button {
+                guard let kept = editor.keptFrames(most: 3) else {
+                    editor.message = "This panel has no drawing to save."
+                    return
+                }
+                if library.addCast(name: castName, frames: kept) { castName = "" }
+            } label: { Text("Save the panel as a character").fixedSize() }
+                .buttonStyle(FlatButtonStyle(kind: .accent, height: 44, fontSize: 15))
+                .disabled(editor.currentPanel.frames.count == 1 && editor.currentIsEmpty)
+        }
+        Text("A character is drawn once and used in every story. Frame 1 of the open panel is how it looks. Frame 2, when there is one, is the same drawing with the mouth open: it shows while the character's voice is loud. Frame 3 has the eyes shut: it shows for a moment every few seconds. Duplicate frame 1 in Draw to make the other two. \(panelName.prefix(1).uppercased() + panelName.dropFirst()) has \(frames) \(frames == 1 ? "frame" : "frames").")
+            .font(.brand(14))
+            .foregroundStyle(Theme.mute)
+            .fixedSize(horizontal: false, vertical: true)
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+            ForEach(library.index.cast.filter { matches($0.name) }) { member in
+                card(picture: library.castImages[member.id], name: member.name, note: [member.hasOpen ? "talks" : nil, member.hasShut ? "blinks" : nil].compactMap { $0 }.joined(separator: ", ")) {
+                    Button("Put on \(panelName)") {
+                        editor.placeCharacter(member, from: library.store)
+                        editor.tab = .staging
+                    }
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                    // Each of these steps to the next choice: four rows of buttons would not fit a card.
+                    Button("Voice: \(member.voiceEffect.label)") { change(member) { $0.voiceEffect = next(after: $0.voiceEffect) } }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                        .accessibilityLabel("Voice of \(member.name): \(member.voiceEffect.label). Tap for the next one")
+                    Button("Sound: \(member.voiceSound.label)") { change(member) { $0.voiceSound = next(after: $0.voiceSound) } }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                        .accessibilityLabel("Sound of \(member.name)'s voice: \(member.voiceSound.label). Tap for the next one")
+                    Button("Bubble: \(member.bubbleColor.label)") { change(member) { $0.bubbleColor = next(after: $0.bubbleColor) } }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                        .accessibilityLabel("Bubble color of \(member.name): \(member.bubbleColor.label). Tap for the next one")
+                    Button("Letters: \(member.bubbleFont.label)") { change(member) { $0.bubbleFont = next(after: $0.bubbleFont) } }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                        .accessibilityLabel("Lettering of \(member.name): \(member.bubbleFont.label). Tap for the next one")
+                    Button("Remove") { library.removeCast(member.id) }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
+                        .accessibilityLabel("Remove \(member.name)")
+                }
+            }
+        }
+    }
+
+    private func change(_ member: CastMember, _ change: (inout CastMember) -> Void) {
+        var changed = member
+        change(&changed)
+        library.updateCast(changed)
+    }
+
+    private func next<T: CaseIterable & Equatable>(after value: T) -> T {
+        let all = Array(T.allCases)
+        guard let at = all.firstIndex(of: value) else { return value }
+        return all[(at + 1) % all.count]
+    }
+
+    private func card<Buttons: View>(picture: UIImage?, name: String, note: String, @ViewBuilder buttons: () -> Buttons) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                Color.white
+                if let picture {
+                    Image(uiImage: picture).resizable().scaledToFit().padding(8)
+                }
+            }
+            .frame(height: 110)
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text(name)
+                    .font(.brand(15, .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                if !note.isEmpty {
+                    Text(note)
+                        .font(.brand(13))
+                        .foregroundStyle(Theme.mute)
+                }
+                buttons()
+            }
+            .padding(8)
+        }
+        .background(Color.white)
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+    }
+
     private func saveStamp(openLayerOnly: Bool = false) {
         guard let stamp = editor.stampOfCurrentDrawing(openLayerOnly: openLayerOnly) else {
             editor.message = openLayerOnly ? "This layer has no drawing to save." : "This frame has no drawing to save."
@@ -139,7 +284,7 @@ struct LibraryView: View {
                     Button("Place on frame") {
                         if let data = library.stampDrawing(stamp.id) {
                             editor.placeStamp(drawingData: data)
-                            editor.toolKind = .select
+                            editor.choose(.select)
                             editor.tab = .draw
                         }
                     }
@@ -410,7 +555,7 @@ struct StagingView: View {
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(1)
                             Spacer(minLength: 4)
-                            Text(cutout.moves ? "slides" : "still")
+                            Text(cutout.extraFrames > 0 ? "action" : cutout.member != nil ? "character" : cutout.moves ? "slides" : cutout.wiggle != .none ? cutout.wiggle.label.lowercased() + "s" : "still")
                                 .font(.brand(14))
                                 .foregroundStyle(Theme.mute)
                         }
@@ -449,6 +594,19 @@ struct StagingView: View {
                         Button { self.chosen = editor.addBubble(style) } label: { Text(style == .speech ? "Speech" : style == .thought ? "Thought" : style.label).fixedSize() }
                             .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                             .accessibilityLabel("Add: \(style.label)")
+                    }
+                }
+                if !editor.currentPanel.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button { self.chosen = editor.putLineInBubble(cast: library.index.cast) } label: { Text("Line in a bubble") }
+                        .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
+                        .accessibilityLabel("Put this panel's text in a bubble, with its tail on the character who says it")
+                }
+                SectionLabel("Add a word that jumps out").padding(.top, 6)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach(["POW!", "BANG!", "ZAP!", "WHAM!"], id: \.self) { word in
+                        Button { self.chosen = editor.addImpactWord(word) } label: { Text(word).fixedSize() }
+                            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
+                            .accessibilityLabel("Add the word \(word), which jumps out when it comes into view")
                     }
                 }
                 SectionLabel("Add a picture").padding(.top, 6)
@@ -490,6 +648,26 @@ struct StagingView: View {
                     .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
+                if !library.index.cast.isEmpty {
+                    SectionLabel("Add a character").padding(.top, 6)
+                    ForEach(library.index.cast) { member in
+                        libraryRow(picture: library.castImages[member.id], name: member.name) {
+                            editor.placeCharacter(member, from: library.store)
+                            self.chosen = editor.currentPanel.cutouts.last?.id
+                        }
+                        .accessibilityLabel("Put \(member.name) on this panel")
+                    }
+                }
+                if !library.index.actions.isEmpty {
+                    SectionLabel("Add an action").padding(.top, 6)
+                    ForEach(library.index.actions) { action in
+                        libraryRow(picture: library.actionImages[action.id], name: action.name) {
+                            editor.placeAction(action, from: library.store)
+                            self.chosen = editor.currentPanel.cutouts.last?.id
+                        }
+                        .accessibilityLabel("Lay the action \(action.name) over this panel")
+                    }
+                }
                 SectionLabel("Add from the library").padding(.top, 6)
                 if library.index.stamps.isEmpty {
                     Text("The library has no stamps. Save a drawing as a stamp first: Draw, Stamps and history.")
@@ -531,6 +709,28 @@ struct StagingView: View {
         .background(Color.white)
     }
 
+    private func libraryRow(picture: UIImage?, name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                ZStack {
+                    Color.white
+                    if let picture {
+                        Image(uiImage: picture).resizable().scaledToFit().padding(3)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .overlay(Rectangle().strokeBorder(Theme.line, lineWidth: 1))
+                Text(name)
+                    .font(.brand(15, .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: Stage
 
     private func stage(chosen: UUID?, dragging: Drag?) -> some View {
@@ -539,6 +739,20 @@ struct StagingView: View {
             .overlay {
                 if let picture = panelPicture {
                     Image(uiImage: picture).resizable().scaledToFit()
+                }
+            }
+            .overlay {
+                // The part of the picture a close shot shows, so a shot chosen here can be seen here.
+                if editor.currentPanel.motion.usesClosePart {
+                    GeometryReader { geo in
+                        let part = editor.currentPanel.closeRect
+                        Rectangle()
+                            .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
+                            .frame(width: part.width * geo.size.width, height: part.height * geo.size.height)
+                            .position(x: part.midX * geo.size.width, y: part.midY * geo.size.height)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
             }
             .overlay {
@@ -953,6 +1167,9 @@ struct StagingView: View {
                         .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                 }
+                CheckBox(isOn: bubble.pops, label: "Jumps out when it appears") {
+                    editor.updateBubble(bubble.id) { $0.pops.toggle() }
+                }
                 SectionLabel("When it shows").padding(.top, 4)
                 Text(verbatim: showing(bubble))
                     .font(.brand(14))
@@ -1060,6 +1277,7 @@ struct StagingView: View {
                         Button("Back") { editor.reorderCutout(cutout.id, by: -1) }
                             .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     }
+                    lively(cutout)
                     SectionLabel("During the panel").padding(.top, 4)
                     HStack(spacing: 6) {
                         Button("Stays") { editor.updateCutout(cutout.id) { $0.endX = nil; $0.endY = nil } }
@@ -1147,12 +1365,83 @@ struct StagingView: View {
                         .font(.brand(15))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
+                    shots
                 }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Color.white)
+    }
+
+    /// A small move the cut-out keeps making, how an action's pictures play, and the blink.
+    @ViewBuilder private func lively(_ cutout: Cutout) -> some View {
+        SectionLabel("Keeps moving").padding(.top, 4)
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+            ForEach(CutoutWiggle.allCases, id: \.self) { wiggle in
+                Button(wiggle.label) { editor.updateCutout(cutout.id) { $0.wiggle = wiggle } }
+                    .buttonStyle(FlatButtonStyle(kind: cutout.wiggle == wiggle ? .dark : .plain, fontSize: 15, fill: true))
+            }
+        }
+        if cutout.extraFrames > 0 {
+            SectionLabel("Action").padding(.top, 4)
+            Text("\(cutout.extraFrames + 1) pictures, \(String(format: "%.2f", cutout.passLength(fps: editor.project.framesPerSecond))) s once through. Play the panel to see it move.")
+                .font(.brand(14))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                ForEach([(0, "Repeats"), (1, "Once"), (2, "Twice"), (3, "3 times")], id: \.0) { plays, name in
+                    Button { editor.updateCutout(cutout.id) { $0.plays = plays } } label: { Text(name) }
+                        .buttonStyle(FlatButtonStyle(kind: cutout.plays == plays ? .dark : .plain, fontSize: 15, fill: true))
+                }
+            }
+            StepGauge(title: "Each picture shows for", value: "\(cutout.frameHold) \(cutout.frameHold == 1 ? "step" : "steps")", share: Double(cutout.frameHold) / Double(Cutout.longestHold),
+                      lessLabel: "Shorter", moreLabel: "Longer", canLess: cutout.frameHold > 1, canMore: cutout.frameHold < Cutout.longestHold,
+                      less: { editor.updateCutout(cutout.id) { $0.frameHold -= 1 } }, more: { editor.updateCutout(cutout.id) { $0.frameHold += 1 } })
+        }
+        if FileManager.default.fileExists(atPath: editor.store.cutoutShutURL(project: editor.project.id, cutout: cutout.id).path) {
+            CheckBox(isOn: cutout.blinks, label: "Blinks every few seconds") {
+                editor.updateCutout(cutout.id) { $0.blinks.toggle() }
+            }
+        }
+    }
+
+    /// How the panel is framed around the cast's characters on it, and whether the picture moves in or out.
+    @ViewBuilder private var shots: some View {
+        let members = editor.membersOnPanel
+        if !members.isEmpty {
+            let now = editor.shotNow
+            SectionLabel("Shot").padding(.top, 8)
+            Button { editor.frame(.whole) } label: { Text("The whole place") }
+                .buttonStyle(FlatButtonStyle(kind: now == .whole ? .dark : .plain, fontSize: 15, fill: true))
+            if members.count > 1 {
+                Button { editor.frame(.everyone) } label: { Text(members.count == 2 ? "Both" : "Everyone") }
+                    .buttonStyle(FlatButtonStyle(kind: now == .everyone ? .dark : .plain, fontSize: 15, fill: true))
+            }
+            ForEach(members) { cutout in
+                if let member = cutout.member {
+                    Button { editor.frame(.member(member)) } label: { Text("Close on \(cutout.name)") }
+                        .buttonStyle(FlatButtonStyle(kind: now == .member(member) ? .dark : .plain, fontSize: 15, fill: true))
+                }
+            }
+            if editor.currentPanel.motion.usesClosePart {
+                SectionLabel("The picture").padding(.top, 4)
+                // One under the other: three across cut "Pull back" short.
+                Button { editor.setMotion(.closeUp) } label: { Text("Holds on it") }
+                    .buttonStyle(FlatButtonStyle(kind: editor.currentPanel.motion == .closeUp ? .dark : .plain, fontSize: 15, fill: true))
+                    .accessibilityLabel("The picture holds on the close part")
+                Button { editor.setMotion(.zoomIn) } label: { Text("Push in") }
+                    .buttonStyle(FlatButtonStyle(kind: editor.currentPanel.motion == .zoomIn ? .dark : .plain, fontSize: 15, fill: true))
+                    .accessibilityLabel("The picture starts wide and pushes in to the close part")
+                Button { editor.setMotion(.zoomOut) } label: { Text("Pull back") }
+                    .buttonStyle(FlatButtonStyle(kind: editor.currentPanel.motion == .zoomOut ? .dark : .plain, fontSize: 15, fill: true))
+                    .accessibilityLabel("The picture starts on the close part and pulls back to the whole place")
+                Text("The dashed frame on the picture is the part the video shows up close.")
+                    .font(.brand(14))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     /// The second picture of a cut-out, shown while the panel's voice is loud.

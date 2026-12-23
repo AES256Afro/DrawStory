@@ -4,13 +4,14 @@ import SwiftUI
 /// Draw a panel, record its voice, go to the next panel, play it all, export.
 struct QuickView: View {
     var editor: EditorModel
+    @Environment(AppSettings.self) private var settings
     @State private var preview: PreviewItem?
     @State private var makingPreview = false
     @State private var confirmDelete = false
     @State private var confirmCopy = false
 
     var body: some View {
-        WorkLayout {
+        WorkLayout(expanded: editor.drawingExpanded) {
             drawingColumn
         } side: {
             sidePanel
@@ -30,15 +31,32 @@ struct QuickView: View {
         }
     }
 
-    private var drawingColumn: some View {
-        VStack(spacing: 10) {
-            DrawingToolbar(editor: editor)
-            CanvasArea(editor: editor)
-            strip
+    @ViewBuilder private var drawingColumn: some View {
+        if editor.drawingExpanded {
+            // The page has the whole screen, with every tool down one side: the side the controls are on.
+            HStack(spacing: 0) {
+                if settings.leftHanded {
+                    StudioColumn(editor: editor)
+                    Divider()
+                }
+                CanvasArea(editor: editor, quick: true)
+                    .padding(14)
+                if !settings.leftHanded {
+                    Divider()
+                    StudioColumn(editor: editor)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            VStack(spacing: 10) {
+                DrawingToolbar(editor: editor, canExpand: true)
+                CanvasArea(editor: editor, quick: true)
+                strip
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var strip: some View {

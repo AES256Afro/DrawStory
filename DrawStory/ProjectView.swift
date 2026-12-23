@@ -6,12 +6,28 @@ import UIKit
 struct ProjectView: View {
     @Environment(AppModel.self) private var app
     var editor: EditorModel
+    @Environment(AppSettings.self) private var settings
     @State private var settingsShown = false
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
-            Divider()
+            // With the page on the whole screen the tabs are out of the way too. "Back to normal" in the tool
+            // bar brings them back.
+            if !(editor.drawingExpanded && (editor.tab == .quick || editor.tab == .draw)) {
+                topBar
+                Divider()
+                if settings.showHelp {
+                    Text(Self.helpLine(for: editor.tab))
+                        .font(.brand(14))
+                        .foregroundStyle(Theme.mute)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 6)
+                        .background(Color.white)
+                    Divider()
+                }
+            }
             Group {
                 switch editor.tab {
                 case .quick: QuickView(editor: editor)
@@ -34,6 +50,9 @@ struct ProjectView: View {
             // open panel's frame goes back on the canvas before another screen draws on it.
             if old == .background {
                 editor.endBackgroundEditing()
+            }
+            if editor.tab != .quick, editor.tab != .draw {
+                editor.drawingExpanded = false
             }
         }
         .sheet(isPresented: Binding(get: { editor.cutSheetShown }, set: { editor.cutSheetShown = $0 })) {
@@ -82,6 +101,11 @@ struct ProjectView: View {
             Spacer(minLength: 8)
             // Shown whole or not at all: with five tabs an upright iPad has no room for it.
             ViewThatFits(in: .horizontal) {
+                // Nothing asks for a save here, so the bar says when the last one was.
+                Text(editor.savedAt.map { "\(summary) · saved \($0.formatted(date: .omitted, time: .shortened))" } ?? summary)
+                    .font(.brand(15))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize()
                 Text(summary)
                     .font(.brand(15))
                     .foregroundStyle(Theme.mute)
@@ -89,6 +113,7 @@ struct ProjectView: View {
                 Color.clear.frame(width: 0, height: 0)
             }
             .layoutPriority(-1)
+            .background { shortcuts }
             // Here and not only on the Start screen: the drawing hand or the noise setting is wanted mid-work.
             Button { settingsShown = true } label: { Text("Settings").fixedSize() }
                 .buttonStyle(FlatButtonStyle(height: 44))
@@ -184,6 +209,46 @@ extension View {
 }
 
 /// The drawing and recording settings, opened from inside a project.
+extension ProjectView {
+    /// Keys for a keyboard: Command Z and Shift Command Z for the drawing, Command [ and ] for the panel before
+    /// and after. They carry Command so that typing in a text field never sets one off.
+    private var shortcuts: some View {
+        Group {
+            Button("Undo") { editor.undo() }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!editor.canUndo || !(editor.tab == .quick || editor.tab == .draw))
+            Button("Redo") { editor.redo() }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!editor.canRedo || !(editor.tab == .quick || editor.tab == .draw))
+            Button("Panel before") { editor.select(editor.selected - 1) }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(editor.selected == 0)
+            Button("Panel after") { editor.select(editor.selected + 1) }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(editor.selected >= editor.project.panels.count - 1)
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
+    /// One line that says what a screen is for and what to do first on it.
+    static func helpLine(for tab: AppTab) -> String {
+        switch tab {
+        case .quick: return "Quick: draw this panel, record its voice, then Next panel. Play all shows the story so far."
+        case .storyboard: return "Storyboard: every panel in order. Type what happens, drag to reorder, add scenes."
+        case .draw: return "Draw: frames, layers and brushes for the open panel. Add frame and change the drawing a little to make it move."
+        case .mix: return "Play and mix: the whole story on a timeline. Set voices, sounds, music, pans, fades and close-ups."
+        case .staging: return "Text and bubbles: lay cut-outs, characters, actions and words over the panel, and choose the shot."
+        case .library: return "Library: stamps, actions, characters and sounds kept for every project, and this frame's earlier versions."
+        case .background: return "Background: one drawing behind every panel of this scene, so a place is drawn once."
+        case .export: return "Export: save the video, a GIF or pictures, or post it. Nothing is sent anywhere until you choose where."
+        case .script: return "Script: every panel's line in order. Say who speaks, have the iPad speak a line, or turn a voice into text."
+        case .cards: return "Cards: the title before the first panel and the words after the last."
+        }
+    }
+}
+
 struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
 

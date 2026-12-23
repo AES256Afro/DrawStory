@@ -20,7 +20,19 @@
 
 **I deleted a voice by mistake.** It is in the trash for 30 days: open "Stamps and history" in Quick or Draw (or "Trash" in Storyboard), find "Panel ..., voice" under Trash and press "Put back".
 
-**The drawing is too small to work on a detail.** Pinch with two fingers on the drawing in Quick or Draw to zoom in, up to 4 times. Two fingers move the page. "Show the whole page" at the top right of the drawing goes back.
+**I want the page to fill the screen while I draw.** Press "Full screen" in the second row of tools in Quick or Draw. Only the tools and the page stay. "Back to normal" in the same place brings everything back.
+
+**The drawing is too small to work on a detail.** Pinch with two fingers on the drawing in Quick or Draw to zoom in, up to 10 times (1,000 percent). Two fingers move the page. "Show the whole page" at the top right of the drawing goes back.
+
+**I want a straight line, a box or a circle.** In Quick or Draw choose Line, Box or Oval in the second row of tools and drag on the page from one end to the other. The shape uses the brush, color and width chosen last (the brush is marked in yellow while a shape tool is on). For a circle, drag about as far down as across.
+
+**I want to move, resize, turn or copy something I drew.** Choose Select, then draw a loop round the lines or tap one of them. Drag inside the dashed box to move them, a corner square to resize them and the round handle to turn them. The bar at the bottom of the page has Flip, Copy, Delete and "Let go". Select picks lines of the layer that is open. A speech bubble, other words and a cut-out are not lines of the drawing: move those in Staging ("Text and bubbles").
+
+**I want a color that is not one of the six.** Press "More colors" in the row of colors. The iPad's color picker opens; its eyedropper (top left) takes a color from anywhere on the screen, and Opacity makes an ink see-through. Close the picker by tapping outside it. The color it closed on stays in the row for this project, up to 8 of them. Press and hold one to take it out.
+
+**I want to see the frames around the one I am drawing.** In Draw, under "Frames before, shown faintly", choose 1, 2 or 3, and press "Show the frame after too" for the next one. Frames before are orange-red and the frame after is blue. None turns them off.
+
+**Undo does not go back any further.** Undo keeps the last 60 steps of the frame and layer that are open and starts again when another frame, layer or panel is opened. For older states of a frame open "Stamps and history": the frame's last 10 versions are there.
 
 **The text in the app is too small.** Turn up the iPad's text size: Settings, Accessibility, Display & Text Size, Larger Text. Apple's page: [Make text easier to read on iPad](https://support.apple.com/guide/ipad/make-text-easier-to-read-ipad9a246013/ipados). DrawStory follows it up to 1.2 times its own sizes.
 
@@ -52,11 +64,49 @@
 
 **I want a voice to sound as if it were in a hallway, a factory or a mall.** Record the voice, then pick a room under Room in Quick or in "Play and mix": Hallway, Empty factory, Old mall or Tiled room. Play to hear it. The take itself is kept as recorded, so "No room" takes the room off again.
 
+**The room is too strong, too weak, too long or too dull.** With a room picked, three settings appear under it. "How much of the room" goes from 0 to 150 percent; "How long it rings" from half to twice the room's own ring; "Dull or bright" four steps each way. "Back to the room as built" resets them, and "Play it as recorded" plays the take with no settings at all, to compare.
+
+**I want a voice to sound like a phone, a radio, a megaphone or a robot.** Record the voice, then pick one under Sound in Quick, Draw or "Play and mix": Phone, Old radio, Megaphone, Robot, Behind a wall or Echo. "Plain" takes it off again. A sound and a room can be on together.
+
 **Sync says the folder cannot be found.** The folder was moved or renamed, or its app was removed. On the Start screen press "Stop syncing", then "Choose a sync folder" and pick it again. Nothing is lost by stopping.
+
+**I picked Charcoal and the app says it is on "paint layer 2". What is a paint layer?** The first row of brushes draws lines, which Select can pick up and move. The second row (Charcoal, Soft pastel, Oil, Paint, Airbrush, Smudge) paints, and paint lives on a layer of its own that is added the first time you pick one of them. Draw lists a frame's layers, top first, and "Add a paint layer" makes another. A frame can have four layers.
+
+**How do I change how a brush paints?** "Brush settings" in the tool bar: size and opacity for every brush, and for a paint brush also flow, spread, grain, the paper, what pressing harder does, and "Steady hand". Each is a step down and a step up. "Back to how the brush comes" resets that one brush.
+
+**Fill colors the whole page.** Fill stops at lines, and a gap in an outline lets it through. Close the gap and tap again; Undo takes a fill back. Paint under the lines goes on its own layer, so the lines stay clean.
+
+**How do I draw on the whole screen?** "Full screen" in the tool bar of Quick or Draw. The tabs and the panel strip go away and every brush, tool and setting sits in one column beside the page. "Back to normal" is at the top of that column.
+
+**How do I make a picture draw itself?** In Draw, "Make it draw itself" adds frames before the open one that show its lines a few strokes at a time, in the order they were drawn, and the panel then holds on the finished picture. It works on lines; paint comes with the last frame.
+
+**How do I keep a wave or a nod and use it again?** Draw it as a panel with two or more frames. In the library ("Stamps and history"), "Save the panel's frames as an action". "Lay over panel" puts it on any panel of any project as a piece that plays; in Staging choose Repeats, Once, Twice or 3 times and how long each picture shows. "Add its frames here" adds its frames to a panel instead, to draw on.
+
+**How do I make a character whose mouth moves?** Draw the character on frame 1 of a panel. Duplicate the frame and open the mouth on frame 2. Duplicate again and shut the eyes on frame 3. In the library, "Save the panel as a character". Put the character on a panel from Staging ("Add a character"). The mouth opens while that panel's voice is loud, and the eyes shut for a moment every few seconds.
+
+**Two characters are on the panel and both mouths move.** Say whose line it is: in Script, the button in front of the line ("Who?"). With a speaker set, only that character's mouth moves, and the voice takes that character's settings.
+
+**How do I show one character up close?** In Staging, with nothing picked, the Shot buttons: "The whole place", "Both", and "Close on" each character on the panel. "Push in" and "Pull back" make the picture move to or from the close part. The dashed frame shows what the video shows.
+
+**How do I make POW! jump out?** In Staging, "Add a word that jumps out". Any other bubble does the same with "Jumps out when it appears".
+
+**How do I make a voice sound far away, deeper or brighter?** Under the voice's Sound choices: Bass, Treble and "How far away". The take itself stays as recorded. Slower, Faster and Backwards, next to the trim buttons, remake the take; "Take as recorded" puts it back.
+
+**The music is too loud under the voices.** In "Play and mix", under the music: "Under a voice the music keeps". Step it down to make the music drop further while someone speaks.
+
+**Are there sounds I can use without recording?** Eight, under the panel's sounds in "Play and mix": Pop, Whoosh, Thud, Ding, Buzz, Click, Boing, Knock. The app makes them itself. A tap adds one to the open panel.
+
+**How long does a panel without a voice show?** Two seconds until you change it: "Show shorter" and "Show longer" in Draw, or "More" on its Storyboard card. Once the panel has a voice it lasts as long as the voice.
+
+**Can I copy or rename a project?** On Start, "Copy" and "Rename" on the project's card.
+
+**What are the lines over my page?** Guides, chosen in Settings: thirds, or the parts a phone app covers on a short. They are never in a picture or a video. "None" turns them off.
+
+**Which keys work with a keyboard?** Command Z and Shift Command Z undo and redo the drawing. Command [ and Command ] go to the panel before and after. Command V pastes a picture in Staging.
 
 **A project shows up twice after a sync, one of them with "(copy from ...)" in its title.** It was changed on two iPads before either synced. Both versions were kept. Open both, keep the one you want and delete the other.
 
-**Sync says a project was saved by a newer version, or a backup will not open on my other iPad.** Version 0.10.0 keeps things earlier versions do not know (a voice's volume and a dissolve; before that a voice's room and clean-up; and bubble kinds, colors and typefaces, layers, loops, scene backgrounds). An older copy of the app leaves such a project alone so that nothing in it is lost. Update the app on that iPad, then sync or open the backup again.
+**Sync says a project was saved by a newer version, or a backup will not open on my other iPad.** Version 0.13.0 keeps things earlier versions do not know (paint layers, actions, characters and who speaks a line; before that a voice's sound and room settings, the colors picked for a project, a voice's volume and a dissolve, a voice's room and clean-up; and bubble kinds, colors and typefaces, layers, loops, scene backgrounds). An older copy of the app leaves such a project alone so that nothing in it is lost. Update the app on that iPad, then sync or open the backup again.
 
 **How do I move everything to a new iPad?** On the old iPad choose a sync folder in iCloud Drive and wait for "Synced". On the new iPad choose the same folder. Or use "Back up" on each project and "Open a backup" on the new iPad.
 

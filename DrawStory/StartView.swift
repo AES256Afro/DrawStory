@@ -8,6 +8,9 @@ struct StartView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @State private var pendingDelete: StoryProject?
+    @State private var renaming: StoryProject?
+    @State private var newTitle = ""
+    @State private var search = ""
     @State private var choosingFolder = false
     /// What the folder being picked in Files is for.
     @State private var folderUse: FolderUse = .openBackup
@@ -43,7 +46,7 @@ struct StartView: View {
             HStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("New project")
+                        Text("What are you making?")
                             .font(.brand(20, .bold))
                             .foregroundStyle(Theme.ink)
                         LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
@@ -51,9 +54,34 @@ struct StartView: View {
                                 templateCard(template)
                             }
                         }
-                        Text("A template only sets the shape, the number of panels and the timing. All of it can be changed later.")
+                        Text("Each one starts a new project with the shape, the number of panels and the timing that fit, and a line on every panel that says what goes there. All of it can be changed later.")
                             .font(.brand(14))
                             .foregroundStyle(Theme.mute)
+                            .fixedSize(horizontal: false, vertical: true)
+                        SectionLabel("Or open a sample and take it apart").padding(.top, 8)
+                        LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
+                            ForEach(SampleStory.allCases) { sample in
+                                Button { app.newSample(sample) } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(sample.name)
+                                            .font(.brand(16, .bold))
+                                            .foregroundStyle(Theme.ink)
+                                        Text(sample.detail)
+                                            .font(.brand(14))
+                                            .foregroundStyle(Theme.mute)
+                                            .multilineTextAlignment(.leading)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+                                    .background(Color.white)
+                                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line, lineWidth: 1))
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Open a sample story: \(sample.name). \(sample.detail)")
+                            }
+                        }
                         if !app.projects.isEmpty {
                             HStack(alignment: .center, spacing: 10) {
                                 SectionLabel("Projects")
@@ -63,11 +91,21 @@ struct StartView: View {
                                 }
                             }
                             .padding(.top, 8)
+                            if app.projects.count > 6 || !search.isEmpty {
+                                TextField("Search projects by name", text: $search)
+                                    .autocorrectionDisabled()
+                                    .fieldBox()
+                                    .frame(maxWidth: 420)
+                                    .accessibilityLabel("Search projects by name")
+                            }
                             LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-                                ForEach(app.projects) { project in
+                                ForEach(app.projects.filter { search.trimmingCharacters(in: .whitespaces).isEmpty || $0.title.localizedCaseInsensitiveContains(search.trimmingCharacters(in: .whitespaces)) }) { project in
                                     ProjectCard(project: project, store: app.store, open: { app.open(project) }, backUp: {
                                         folderUse = .backUp(project)
                                         choosingFolder = true
+                                    }, copy: { app.duplicate(project) }, rename: {
+                                        newTitle = project.title
+                                        renaming = project
                                     }, delete: { pendingDelete = project })
                                 }
                             }
@@ -91,6 +129,14 @@ struct StartView: View {
                 pendingDelete = nil
             }
             Button("Keep it", role: .cancel) { pendingDelete = nil }
+        }
+        .alert("Rename the project", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newTitle)
+            Button("Rename") {
+                if let project = renaming { app.rename(project, to: newTitle) }
+                renaming = nil
+            }
+            Button("Cancel", role: .cancel) { renaming = nil }
         }
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
             guard let folder = try? result.get() else { return }
@@ -326,9 +372,27 @@ struct WorkSettings: View {
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
 
+            SectionLabel("Guides over the page").padding(.top, 4)
+            HStack(spacing: 6) {
+                ForEach(PageGuides.allCases, id: \.self) { guides in
+                    Button { settings.setGuides(guides) } label: { Text(guides.label).lineLimit(1).minimumScaleFactor(0.8) }
+                        .buttonStyle(FlatButtonStyle(kind: settings.guides == guides ? .dark : .plain, fontSize: 14, fill: true))
+                }
+            }
+            Text("Thirds splits the page in three each way. Phone marks the top, the bottom and the right edge that a phone app covers with its own buttons and text. Guides are never in a picture or a video.")
+                .font(.brand(14))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+            SectionLabel("Help").padding(.top, 4)
+            CheckBox(isOn: settings.showHelp, label: "Show a line of help under the tabs") {
+                settings.setShowHelp(!settings.showHelp)
+            }
             SectionLabel("Recording").padding(.top, 4)
             CheckBox(isOn: settings.countIn, label: "Count 3, 2, 1 before a voice recording") {
                 settings.setCountIn(!settings.countIn)
+            }
+            CheckBox(isOn: settings.advanceAfterTake, label: "After a take in Quick, go to the next panel") {
+                settings.setAdvanceAfterTake(!settings.advanceAfterTake)
             }
             CheckBox(isOn: settings.reduceNoise, label: "Reduce background noise in voices") {
                 settings.setReduceNoise(!settings.reduceNoise)
@@ -373,6 +437,23 @@ private struct TemplateDiagram: View {
             switch template {
             case .blank:
                 box(wide)
+            case .talk:
+                box(wide)
+                // Two heads and a bubble.
+                context.stroke(Path(ellipseIn: CGRect(x: wide.minX + 22, y: wide.midY - 2, width: 20, height: 20)), with: ink, lineWidth: 1.5)
+                context.stroke(Path(ellipseIn: CGRect(x: wide.maxX - 42, y: wide.midY - 2, width: 20, height: 20)), with: ink, lineWidth: 1.5)
+                context.stroke(Path(roundedRect: CGRect(x: wide.minX + 30, y: wide.minY + 8, width: 44, height: 16), cornerRadius: 6), with: ink, lineWidth: 1.5)
+            case .loop:
+                // Three pages, one behind the other.
+                for step in (0..<3).reversed() {
+                    box(wide.insetBy(dx: 10, dy: 6).offsetBy(dx: CGFloat(step) * 8 - 8, dy: CGFloat(step) * -6 + 6))
+                }
+            case .words:
+                context.fill(Path(wide), with: ink)
+                for (row, share) in [0.62, 0.44].enumerated() {
+                    let width = wide.width * share
+                    context.fill(Path(CGRect(x: wide.midX - width / 2, y: wide.midY - 9 + CGFloat(row) * 12, width: width, height: 4)), with: .color(.white))
+                }
             case .fourPanels:
                 let w = (wide.width - 6) / 2
                 let h = (wide.height - 6) / 2
@@ -398,6 +479,8 @@ private struct ProjectCard: View {
     let store: ProjectStore
     let open: () -> Void
     let backUp: () -> Void
+    let copy: () -> Void
+    let rename: () -> Void
     let delete: () -> Void
     @State private var thumbnail: UIImage?
 
@@ -429,6 +512,30 @@ private struct ProjectCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open \(project.title)")
+            Divider()
+            HStack(spacing: 0) {
+                Button(action: copy) {
+                    Text("Copy")
+                        .font(.brand(15, .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Make a copy of \(project.title)")
+                Divider().frame(height: 44)
+                Button(action: rename) {
+                    Text("Rename")
+                        .font(.brand(15, .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Rename \(project.title)")
+            }
             Divider()
             HStack(spacing: 0) {
                 Button(action: backUp) {

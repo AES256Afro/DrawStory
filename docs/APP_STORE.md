@@ -33,7 +33,11 @@ Draw a panel with your finger or an Apple Pencil. Press Record and say its line.
 
 DRAW
 - Seven brushes: pen, pencil, marker, crayon, watercolor, fountain pen, fine line
-- Several frames in one panel for animation, with the frame before shown faintly
+- Draw with the page on the whole screen, and zoom in up to 1,000 percent
+- Straight lines, boxes and ovals in any brush
+- Any color from the color picker, kept with the project
+- Select: move, resize, turn, flip, copy or delete what you drew
+- Several frames in one panel for animation, with up to three frames before and the frame after shown faintly
 - Up to four layers on a frame: rough lines under clean ones, color under ink
 - A photo or screenshot under a drawing, as part of the picture or as a guide to draw over
 - A stop motion camera that shows the last frame over the live picture, so the next photo lines up
@@ -46,7 +50,8 @@ VOICES AND SOUND
 - A playhead over the whole story: drag to any moment, play from there
 - Dissolves between panels, a volume for each voice, and one button that evens the voices out
 - Noise reduction while recording, and a filter that takes steady noise out of a take afterwards
-- Rooms for a voice: hallway, empty factory, old mall, tiled room
+- Rooms for a voice: hallway, empty factory, old mall, tiled room, each with its strength, ring and tone to set
+- Sounds for a voice: phone, old radio, megaphone, robot, behind a wall, echo
 - Trim the silence off a take, or cut a cough out of its middle
 - Sound effects, music that gets quieter under voices
 - Voice to text on the iPad, to fill in each panel's line
@@ -58,7 +63,14 @@ WORDS ON THE PICTURE
 - Tilt a bubble, flip it, drag its corner to size it, aim its tail anywhere
 - Captions, a title card and an end card
 
+CHARACTERS AND SHOTS
+- Save a character once: its mouth opens with the voice and its eyes blink
+- Say who speaks each line; bubbles point at the speaker
+- One tap for a wide shot, a close shot on one character, or both
+
 MOVE THINGS
+- Actions: keep a few frames, such as a wave or a nod, and play them on any panel
+- Words that jump out: POW! BANG!
 - Stamps: save a drawing once and use it again in any project
 - Cut-outs that slide across a panel
 - A cut-out that switches to a second picture while the voice is loud, for a talking mouth
@@ -86,7 +98,7 @@ storyboard,comic,animation,stop motion,cartoon,voice,flipbook,drawing,panels,spe
 ## What's new (for an update)
 
 ```
-A playhead in "Play and mix": drag it to any moment and see the video as it is there, then play on from that spot. The voice shows as a wave. Panels can dissolve into each other. Each voice has a volume, and one button makes every voice about as loud. Also new since 0.8: a notice after each export, exports to a folder you choose, a video sized for each place, noise clean-up, rooms for a voice, pinch to zoom the drawing, larger type and buttons.
+Paint brushes: charcoal, soft pastel, oil, paint, airbrush and smudge, each with its own settings, plus fill, mirror and a full-screen page. Characters you save once, with mouths that move and eyes that blink. Lines with speakers, bubbles that point at them, and shots that close in on them. Actions: a few frames kept and played on any panel. Words that jump out. Bass, treble and distance for a voice. Two sample stories to open and take apart.
 ```
 
 ## Other fields

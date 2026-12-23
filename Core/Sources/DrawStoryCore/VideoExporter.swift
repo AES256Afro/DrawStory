@@ -155,7 +155,8 @@ public struct VideoExporter: Sendable {
     public var maxLongSide: Int?
     /// How many bits a second the picture may use when no size limit asks for less.
     public var quality: ExportQuality
-    /// How much of its own volume the music keeps while a voice plays.
+    /// How much of its own volume the music keeps while a voice plays, until the project says otherwise
+    /// (`StoryProject.musicUnderVoice`).
     public static let duckedShare = 0.3
 
     /// The picture's bitrate when no limit asks for less.
@@ -298,11 +299,11 @@ public struct VideoExporter: Sendable {
                     var url = source
                     if panel.voiceIsProcessed {
                         let processed = work.appendingPathComponent("\(panel.id.uuidString).m4a")
-                        try VoiceProcessor.render(input: source, effect: panel.voiceEffect, room: panel.voiceRoom, clean: panel.voiceClean, volume: panel.voiceVolume, output: processed)
+                        try VoiceProcessor.render(input: source, panel: panel, output: processed)
                         url = processed
                     }
-                    // A room goes on sounding into the next panel, as it would in a film, but not past the end of the video.
-                    let ringing = min(entry.duration + panel.voiceRoom.tail, total - entry.start)
+                    // A room or an echo goes on sounding into the next panel, as it would in a film, but not past the end of the video.
+                    let ringing = min(entry.duration + panel.voiceTail, total - entry.start)
                     voices.append(AudioClip(url: url, start: entry.start, maxDuration: ringing, volume: 1, spoken: entry.duration))
                     // The effects keep the take's timing, so the take as recorded is loud at the same times.
                     if let levels = StoryFrames.voiceLevels(of: panel, project: project.id, store: store) {
@@ -329,7 +330,7 @@ public struct VideoExporter: Sendable {
             }
         }
         guard !(voices.isEmpty && effects.isEmpty && music == nil) else { return (false, voiceLevels, speech) }
-        let made = try await renderSound(voices: voices, effects: effects, music: music, total: total, to: output)
+        let made = try await renderSound(voices: voices, effects: effects, music: music, musicUnderVoice: project.musicUnderVoice, total: total, to: output)
         return (made, voiceLevels, speech)
     }
 
@@ -461,7 +462,7 @@ public struct VideoExporter: Sendable {
 
     /// Mixes the voices, the effects and the music into one AAC file. Returns false, and writes nothing, when none
     /// of them holds any sound.
-    private func renderSound(voices: [AudioClip], effects: [AudioClip], music: AudioClip?, total: Double, to output: URL) async throws -> Bool {
+    private func renderSound(voices: [AudioClip], effects: [AudioClip], music: AudioClip?, musicUnderVoice: Double, total: Double, to output: URL) async throws -> Bool {
         let composition = AVMutableComposition()
         var parameters: [AVMutableAudioMixInputParameters] = []
         var placed = false
@@ -526,7 +527,7 @@ public struct VideoExporter: Sendable {
             }
             let mix = AVMutableAudioMixInputParameters(track: track)
             let full = Float(music.volume)
-            let low = Float(music.volume * VideoExporter.duckedShare)
+            let low = Float(music.volume * min(max(musicUnderVoice, 0), 1))
             mix.setVolume(full, at: .zero)
             let fade = 0.15
             for range in spoken.sorted(by: { $0.lowerBound < $1.lowerBound }) {
@@ -645,6 +646,11 @@ enum FramePainter {
         var width: Double
         var height: Double
         var flipped: Bool
+        /// A wiggle's move right and down in the frame's units, and its turn about the middle of the lower edge
+        /// in radians, clockwise as the picture is seen.
+        var dx: Double = 0
+        var dy: Double = 0
+        var turn: Double = 0
     }
 
     /// `shade` from 0 to 1 darkens the picture toward black, for a fade.
@@ -701,17 +707,25 @@ enum FramePainter {
                     context.draw(drawing, in: CGRect(x: picture.midX - size.width / 2, y: picture.midY - size.height / 2, width: size.width, height: size.height))
                 }
                 for cutout in cutouts {
+                    // The context's y runs up, the picture's down.
                     let rect = CGRect(
-                        x: picture.minX + cutout.x * picture.width - cutout.width / 2,
-                        y: picture.minY + (1 - cutout.y) * picture.height - cutout.height / 2,
+                        x: picture.minX + cutout.x * picture.width - cutout.width / 2 + cutout.dx,
+                        y: picture.minY + (1 - cutout.y) * picture.height - cutout.height / 2 - cutout.dy,
                         width: cutout.width,
                         height: cutout.height
                     )
-                    if cutout.flipped {
+                    if cutout.flipped || cutout.turn != 0 {
                         context.saveGState()
-                        context.translateBy(x: rect.midX, y: 0)
-                        context.scaleBy(x: -1, y: 1)
-                        context.translateBy(x: -rect.midX, y: 0)
+                        if cutout.turn != 0 {
+                            context.translateBy(x: rect.midX, y: rect.minY)
+                            context.rotate(by: -cutout.turn)
+                            context.translateBy(x: -rect.midX, y: -rect.minY)
+                        }
+                        if cutout.flipped {
+                            context.translateBy(x: rect.midX, y: 0)
+                            context.scaleBy(x: -1, y: 1)
+                            context.translateBy(x: -rect.midX, y: 0)
+                        }
                         context.draw(cutout.image, in: rect)
                         context.restoreGState()
                     } else {
@@ -759,8 +773,12 @@ enum FramePainter {
     static func card(_ card: TextCard, headline: String = "", layout: Layout) throws -> CVPixelBuffer {
         try paint(layout) { context, full in
             withPage(layout, in: full, context: context) { page in
-                let title = attributed(card.text, size: page.height * 0.09, bold: true, color: ink)
-                let second = attributed(card.secondLine, size: page.height * 0.04, bold: false, color: ink)
+                if card.blackPage {
+                    context.setFillColor(ink)
+                    context.fill(page)
+                }
+                let title = attributed(card.text, size: page.height * 0.09, bold: true, color: card.blackPage ? white : ink)
+                let second = attributed(card.secondLine, size: page.height * 0.04, bold: false, color: card.blackPage ? white : ink)
                 let room = page.width * 0.84
                 let titleSize = card.text.isEmpty ? .zero : size(of: title, width: room)
                 let secondSize = card.secondLine.isEmpty ? .zero : size(of: second, width: room)
@@ -928,10 +946,28 @@ enum FramePainter {
         panel.cutouts.map { image(at: store.cutoutURL(project: project, cutout: $0.id)) }
     }
 
-    /// The second pictures of a panel's talking cut-outs, in the panel's order. nil where the cut-out does not talk
-    /// or the file is missing.
+    /// The second pictures of a panel's talking cut-outs, in the panel's order. nil where the cut-out does not talk,
+    /// the file is missing, or the panel's line is another character's.
     static func openImages(of panel: Panel, project: UUID, store: ProjectStore) -> [CGImage?] {
-        panel.cutouts.map { $0.talks ? image(at: store.cutoutOpenURL(project: project, cutout: $0.id)) : nil }
+        panel.cutouts.map { panel.mouthMoves(for: $0) ? image(at: store.cutoutOpenURL(project: project, cutout: $0.id)) : nil }
+    }
+
+    /// The eyes-shut pictures of a panel's blinking cut-outs, in the panel's order.
+    static func shutImages(of panel: Panel, project: UUID, store: ProjectStore) -> [CGImage?] {
+        panel.cutouts.map { $0.blinks ? image(at: store.cutoutShutURL(project: project, cutout: $0.id)) : nil }
+    }
+
+    /// The pictures after the first of a panel's actions, in the panel's order. Empty for a cut-out with one
+    /// picture, and cut short at the first file that is missing.
+    static func actionImages(of panel: Panel, project: UUID, store: ProjectStore) -> [[CGImage]] {
+        panel.cutouts.map { cutout in
+            var pictures: [CGImage] = []
+            for index in 0..<cutout.extraFrames {
+                guard let picture = image(at: store.cutoutFrameURL(project: project, cutout: cutout.id, index: index + 1)) else { break }
+                pictures.append(picture)
+            }
+            return pictures
+        }
     }
 
     /// The cut-outs where they are at `progress` through the panel (0 at the start, 1 at the end). A cut-out without a picture is skipped.
@@ -939,20 +975,31 @@ enum FramePainter {
     /// cut-out's usual picture's place, centered on the same point. It is painted at the cut-out's `openWidth` x
     /// `openHeight` when both are set and at the usual picture's size otherwise. Without `open` every cut-out
     /// shows its usual picture.
-    static func placed(_ cutouts: [Cutout], images: [CGImage?], open: [CGImage?] = [], at progress: Double) -> [Placed] {
+    /// `time` is seconds into the panel, for what changes by the clock: an action shows the picture of `frames`
+    /// that is due (and never an open mouth or shut eyes), a blinking cut-out shows its picture of `shut` while
+    /// its eyes are shut, and a wiggle moves or turns the cut-out.
+    static func placed(_ cutouts: [Cutout], images: [CGImage?], open: [CGImage?] = [], frames: [[CGImage]] = [], shut: [CGImage?] = [], at progress: Double, time: Double = 0, fps: Int = 12) -> [Placed] {
         var placed: [Placed] = []
         for (index, (cutout, image)) in zip(cutouts, images).enumerated() {
             guard let image else { continue }
             let center = cutout.center(at: progress)
             var shown = image
             var size = (width: cutout.width, height: cutout.height)
-            if open.indices.contains(index), let second = open[index] {
+            if cutout.extraFrames > 0 {
+                let due = cutout.actionFrame(at: time, fps: fps)
+                if due > 0, frames.indices.contains(index), !frames[index].isEmpty {
+                    shown = frames[index][min(due, frames[index].count) - 1]
+                }
+            } else if cutout.isBlinking(at: time), shut.indices.contains(index), let closed = shut[index] {
+                shown = closed
+            } else if open.indices.contains(index), let second = open[index] {
                 shown = second
                 if let width = cutout.openWidth, let height = cutout.openHeight {
                     size = (width, height)
                 }
             }
-            placed.append(Placed(image: shown, x: center.x, y: center.y, width: size.width * cutout.scale, height: size.height * cutout.scale, flipped: cutout.flipped))
+            let move = cutout.wiggleOffset(at: time)
+            placed.append(Placed(image: shown, x: center.x, y: center.y, width: size.width * cutout.scale, height: size.height * cutout.scale, flipped: cutout.flipped, dx: move.dx, dy: move.dy, turn: move.turn))
         }
         return placed
     }

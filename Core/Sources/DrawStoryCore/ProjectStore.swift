@@ -66,6 +66,21 @@ public struct ProjectStore: Sendable {
         directory(for: project).appendingPathComponent("cutouts", isDirectory: true).appendingPathComponent("\(cutout.uuidString).open.png")
     }
 
+    /// One of an action's pictures after the first, numbered from 1.
+    public func cutoutFrameURL(project: UUID, cutout: UUID, index: Int) -> URL {
+        directory(for: project).appendingPathComponent("cutouts", isDirectory: true).appendingPathComponent("\(cutout.uuidString).f\(index).png")
+    }
+
+    public func cutoutShutURL(project: UUID, cutout: UUID) -> URL {
+        directory(for: project).appendingPathComponent("cutouts", isDirectory: true).appendingPathComponent("\(cutout.uuidString).shut.png")
+    }
+
+    /// Every picture a cut-out keeps on disk, whether or not it shows them now.
+    public func cutoutFiles(project: UUID, cutout: Cutout) -> [URL] {
+        [cutoutURL(project: project, cutout: cutout.id), cutoutOpenURL(project: project, cutout: cutout.id), cutoutShutURL(project: project, cutout: cutout.id)]
+            + (0..<cutout.extraFrames).map { cutoutFrameURL(project: project, cutout: cutout.id, index: $0 + 1) }
+    }
+
     public func backgroundDrawingURL(project: UUID, scene: UUID) -> URL {
         directory(for: project).appendingPathComponent("backgrounds", isDirectory: true).appendingPathComponent("\(scene.uuidString).drawing")
     }
@@ -118,6 +133,19 @@ public struct ProjectStore: Sendable {
             .sorted { ($0.updatedAt, $0.id.uuidString) > ($1.updatedAt, $1.id.uuidString) }
     }
 
+    /// Makes a second project of one that is on disk: every drawing, voice, sound and picture, under a new id
+    /// and `title`. The two share nothing afterwards.
+    public func duplicate(_ id: UUID, title: String, date: Date = Date()) throws -> StoryProject {
+        var copy = try load(id)
+        let twin = UUID()
+        try FileManager.default.createDirectory(at: directory(for: twin).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: directory(for: id), to: directory(for: twin))
+        copy.id = twin
+        copy.title = title
+        copy.createdAt = date
+        return try save(copy)
+    }
+
     public func delete(_ id: UUID) throws {
         let dir = directory(for: id)
         if FileManager.default.fileExists(atPath: dir.path) {
@@ -138,7 +166,7 @@ public struct ProjectStore: Sendable {
         files.append(voiceURL(project: project, panel: panel.id))
         files += panel.sounds.map { soundURL(project: project, sound: $0.id) }
         // The second picture is listed whether or not the cut-out talks now: turning talking off leaves the file in place.
-        files += panel.cutouts.flatMap { [cutoutURL(project: project, cutout: $0.id), cutoutOpenURL(project: project, cutout: $0.id)] }
+        files += panel.cutouts.flatMap { cutoutFiles(project: project, cutout: $0) }
         return files
     }
 

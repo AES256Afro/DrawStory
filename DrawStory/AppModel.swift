@@ -58,6 +58,18 @@ final class AppModel {
         }
     }
 
+    /// Makes one of the sample stories as a project of its own and opens it. Each one made is a separate copy.
+    func newSample(_ sample: SampleStory) {
+        do {
+            let project = try SampleBuilder(store: store, library: library.store).make(sample)
+            // The talk's two characters join the cast the first time it is made.
+            library.reload()
+            editor = EditorModel(project: project, store: store, isNew: true)
+        } catch {
+            message = "The sample could not be made: \(error.localizedDescription)"
+        }
+    }
+
     func open(_ project: StoryProject) {
         // A run may be writing this very project's files. They are read when it has finished.
         guard !sync.isRunning else {
@@ -87,6 +99,35 @@ final class AppModel {
     }
 
     /// Copies a project's folder into a folder the person chose in Files: iCloud Drive, another app's storage, a server.
+    /// Makes a second project of one in the list, named after it with the first number that is free.
+    func duplicate(_ project: StoryProject) {
+        let taken = Set(projects.map(\.title))
+        var number = 2
+        while taken.contains("\(project.title) \(number)") { number += 1 }
+        do {
+            _ = try store.duplicate(project.id, title: "\(project.title) \(number)")
+            sync.syncNow()
+        } catch {
+            message = "The copy could not be made: \(error.localizedDescription)"
+        }
+        reload()
+    }
+
+    func rename(_ project: StoryProject, to title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, title != project.title else { return }
+        do {
+            // Read from disk first: the list on screen can be older than the files.
+            var current = (try? store.load(project.id)) ?? project
+            current.title = title
+            _ = try store.save(current)
+            sync.syncNow()
+        } catch {
+            message = "The project could not be renamed: \(error.localizedDescription)"
+        }
+        reload()
+    }
+
     func backUp(_ project: StoryProject, into folder: URL) {
         let scoped = folder.startAccessingSecurityScopedResource()
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
@@ -118,10 +159,11 @@ final class AppModel {
         if LibraryStore.isLibraryBackup(folder) {
             do {
                 let added = try library.merge(from: folder)
-                if added.stampsAdded + added.soundsAdded == 0 {
+                if added.total == 0 {
                     message = "Everything in that library backup is already in the library."
                 } else {
-                    message = "Added to the library: \(added.stampsAdded) \(added.stampsAdded == 1 ? "stamp" : "stamps") and \(added.soundsAdded) \(added.soundsAdded == 1 ? "sound" : "sounds")."
+                    func count(_ number: Int, _ one: String, _ many: String) -> String { "\(number) \(number == 1 ? one : many)" }
+                    message = "Added to the library: \(count(added.stampsAdded, "stamp", "stamps")), \(count(added.soundsAdded, "sound", "sounds")), \(count(added.actionsAdded, "action", "actions")) and \(count(added.castAdded, "character", "characters"))."
                 }
             } catch {
                 message = "That library backup could not be opened: \(error.localizedDescription)"

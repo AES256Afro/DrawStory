@@ -102,11 +102,17 @@ public enum LibraryBackupError: Error, LocalizedError, Equatable {
 public struct LibraryMergeResult: Equatable, Sendable {
     public let stampsAdded: Int
     public let soundsAdded: Int
+    public let actionsAdded: Int
+    public let castAdded: Int
 
-    public init(stampsAdded: Int, soundsAdded: Int) {
+    public init(stampsAdded: Int, soundsAdded: Int, actionsAdded: Int = 0, castAdded: Int = 0) {
         self.stampsAdded = stampsAdded
         self.soundsAdded = soundsAdded
+        self.actionsAdded = actionsAdded
+        self.castAdded = castAdded
     }
+
+    public var total: Int { stampsAdded + soundsAdded + actionsAdded + castAdded }
 }
 
 /// The library is shared by every project, so no project backup holds it. Its own backup is the Library folder
@@ -167,13 +173,24 @@ public extension LibraryStore {
                     index.sounds.append(sound)
                 }
             }
+            for action in theirs.actions where !index.actions.contains(where: { $0.id == action.id }) {
+                if try copyIn(zip(backup.actionFiles(action), actionFiles(action)).map { ($0, $1) }) {
+                    index.actions.append(action)
+                }
+            }
+            for member in theirs.cast where !index.cast.contains(where: { $0.id == member.id }) {
+                if try copyIn(zip(backup.castFiles(member), castFiles(member)).map { ($0, $1) }) {
+                    index.cast.append(member)
+                }
+            }
         } catch {
             // What was copied in full before the failure is listed, so the library never holds files its index does not know.
             if index != before { try? save(index) }
             throw error
         }
         if index != before { try save(index) }
-        return LibraryMergeResult(stampsAdded: index.stamps.count - before.stamps.count, soundsAdded: index.sounds.count - before.sounds.count)
+        return LibraryMergeResult(stampsAdded: index.stamps.count - before.stamps.count, soundsAdded: index.sounds.count - before.sounds.count,
+                                  actionsAdded: index.actions.count - before.actions.count, castAdded: index.cast.count - before.cast.count)
     }
 
     /// Copies the files of one stamp or sound in. Returns false and copies nothing when the backup lacks one of them.

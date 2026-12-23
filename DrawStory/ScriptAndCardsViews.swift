@@ -57,6 +57,7 @@ struct ScriptView: View {
     var editor: EditorModel
     @State private var importing = false
     @State private var working: UUID?
+    @Environment(LibraryModel.self) private var library
     @State private var workingAll = false
     @State private var speakingAll = false
     @State private var choosingVoice = false
@@ -90,6 +91,9 @@ struct ScriptView: View {
                     .disabled(workingAll || working != nil || !editor.project.panels.contains { $0.voiceDuration != nil })
                 Button("Import a script") { importing = true }
                     .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
+                Button("Paste a script") { pasteScript() }
+                    .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15))
+                    .accessibilityLabel("Make a new scene from the text on the clipboard")
                 Button("Back to panels") { editor.tab = .storyboard }
                     .buttonStyle(FlatButtonStyle(kind: .dark, height: 44, fontSize: 15))
             }
@@ -118,7 +122,7 @@ struct ScriptView: View {
                             row(index)
                         }
                     }
-                    Text("Import takes a text file and makes a new scene with one panel for each paragraph. Turning a voice into text happens on this iPad and replaces the panel's text. \"Speak it\" has the iPad's own voice say a panel's text and keeps that as the panel's voice; the High and Low voice effects work on it too.")
+                    Text("Import takes a text file and makes a new scene with one panel for each paragraph; Paste does the same with copied text. A paragraph that starts with a name and a colon (ANNA: Same time tomorrow?) is that character's line when the library's cast has the name, and (thinks), (shouts) or (whispers) after the name sets how it is said. NARRATOR: or a paragraph in square brackets is narration. Turning a voice into text happens on this iPad and replaces the panel's text. \"Speak it\" has the iPad's own voice say a panel's text and keeps that as the panel's voice; the High and Low voice effects work on it too.")
                         .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .padding(.top, 8)
@@ -151,6 +155,36 @@ struct ScriptView: View {
                 .foregroundStyle(Theme.mute)
                 .frame(width: 40, alignment: .leading)
                 .padding(.top, 10)
+            if let frame = panel.frames.first, let picture = editor.thumbnails[frame.id] {
+                // The panel's picture, so a line can be matched to its drawing.
+                Button { editor.select(index); editor.tab = .quick } label: {
+                    Image(uiImage: picture)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 78, height: 44)
+                        .background(Color.white)
+                        .overlay(Rectangle().strokeBorder(Theme.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open panel \(editor.project.label(forPanelAt: index)) in Quick")
+            }
+            Menu {
+                Section("Who says it") {
+                    Button("Nobody") { editor.setSpeaker(nil, ofPanelAt: index) }
+                    ForEach(library.index.cast) { member in
+                        Button(member.name) { editor.setSpeaker(member, ofPanelAt: index) }
+                    }
+                }
+                Section("How") {
+                    ForEach(LineForm.allCases, id: \.self) { form in
+                        Button(form.label) { editor.setLineForm(form, ofPanelAt: index) }
+                    }
+                }
+            } label: {
+                Text(speakerLabel(panel)).lineLimit(1).frame(width: 118)
+            }
+            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14))
+            .accessibilityLabel("Who says the line of panel \(editor.project.label(forPanelAt: index)), and how: \(speakerLabel(panel))")
             TextField("What happens or is said here", text: Binding(get: { panel.text }, set: { editor.setText($0, at: index) }), axis: .vertical)
                 .lineLimit(1...4)
                 .padding(.vertical, 8)
@@ -174,6 +208,27 @@ struct ScriptView: View {
                 .disabled(editor.speakingPanel != nil || speakingAll || editor.recorder.isRecording)
                 .accessibilityLabel("Have the iPad's voice say the text of panel \(editor.project.label(forPanelAt: index))")
             }
+        }
+    }
+
+    /// "Anna says", "Ben thinks", "Narration", or "Who?" while nobody is set.
+    private func speakerLabel(_ panel: Panel) -> String {
+        if panel.lineForm == .told { return "Narration" }
+        // A speaker who is no longer in the cast still has a name on the panel's own cut-out.
+        guard let name = library.index.cast.first(where: { $0.id == panel.speaker })?.name ?? panel.cutouts.first(where: { $0.member != nil && $0.member == panel.speaker })?.name else {
+            return panel.lineForm == .said ? "Who?" : panel.lineForm.label
+        }
+        return "\(name) \(panel.lineForm.label.lowercased())"
+    }
+
+    private func pasteScript() {
+        guard let text = UIPasteboard.general.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            editor.message = "The clipboard has no text. Copy the script in another app first."
+            return
+        }
+        let made = editor.importScript(text, title: "Pasted script", cast: library.index.cast)
+        if made > 0 {
+            editor.message = "Made a new scene with \(made) \(made == 1 ? "panel" : "panels")."
         }
     }
 
@@ -238,7 +293,7 @@ struct ScriptView: View {
                 editor.message = "That file is not text."
                 return
             }
-            let made = editor.importScript(text, title: url.deletingPathExtension().lastPathComponent)
+            let made = editor.importScript(text, title: url.deletingPathExtension().lastPathComponent, cast: library.index.cast)
             if made > 0 {
                 editor.message = "Made a new scene with \(made) \(made == 1 ? "panel" : "panels")."
             }
@@ -298,12 +353,12 @@ struct CardsView: View {
                     VStack(spacing: 10) {
                         Text(card.text.isEmpty ? " " : card.text)
                             .font(.brand(26, .bold))
-                            .foregroundStyle(Theme.ink)
+                            .foregroundStyle(card.blackPage ? Color.white : Theme.ink)
                             .multilineTextAlignment(.center)
                         if !card.secondLine.isEmpty {
                             Text(card.secondLine)
                                 .font(.brand(15))
-                                .foregroundStyle(Theme.ink)
+                                .foregroundStyle(card.blackPage ? Color.white : Theme.ink)
                                 .multilineTextAlignment(.center)
                         }
                     }
@@ -318,6 +373,9 @@ struct CardsView: View {
             TextField("Second line (optional)", text: Binding(get: { card.secondLine }, set: { new in changed { $0.secondLine = new } }))
                 .fieldBox()
                 .accessibilityLabel("\(name) second line")
+            CheckBox(isOn: card.blackPage, label: "White words on a black page") {
+                changed { $0.blackPage.toggle() }
+            }
             HStack(spacing: 6) {
                 Button("Shorter") { changed { $0.seconds = max(1, $0.seconds - 1) } }
                     .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))

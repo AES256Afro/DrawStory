@@ -38,6 +38,8 @@ final class StoryFrames {
     private var line = ""
     private var words: [TimedWord]?
     private var cutoutImages: [CGImage?] = []
+    private var actionImages: [[CGImage]] = []
+    private var shutImages: [CGImage?] = []
     private var openImages: [CGImage?] = []
     private var mouth: [Bool] = []
     private var first: Int64 = 0
@@ -118,7 +120,7 @@ final class StoryFrames {
         // A panel's first video frame can lie a part of a frame before the panel's start, and a bubble that
         // starts at 0 belongs on it. The hair keeps a video frame that sits exactly on a bubble's start or
         // end on the right side of it when the subtraction above comes out a little under.
-        let bubbles = panel.bubbles.filter { $0.isVisible(at: max(0, time) + 0.0001) }
+        let bubbles = panel.bubbles.filter { $0.isVisible(at: max(0, time) + 0.0001) }.map { $0.popped(at: max(0, time) + 0.0001) }
         let place = Int(frame - first)
         let open = mouth.indices.contains(place) && mouth[place]
         let caption = words.map { CaptionWords.word(in: $0, at: max(0, time))?.uppercased() ?? "" } ?? line
@@ -132,7 +134,7 @@ final class StoryFrames {
             return buffer
         }
         let done = entry.duration > 0 ? min(max(time / entry.duration, 0), 1) : 0
-        let placed = FramePainter.placed(panel.cutouts, images: cutoutImages, open: open ? openImages : [], at: done)
+        let placed = FramePainter.placed(panel.cutouts, images: cutoutImages, open: open ? openImages : [], frames: actionImages, shut: shutImages, at: done, time: max(0, time), fps: project.framesPerSecond)
         let made = try FramePainter.frame(
             background: behind, drawing: drawing, photo: photo, cutouts: placed, bubbles: bubbles,
             visible: panel.visibleRect(at: done), ofPicture: panel.motion.usesClosePart, blackPage: panel.blackPage,
@@ -169,6 +171,8 @@ final class StoryFrames {
         words = project.showCaptions && project.wordCaptions ? CaptionWords.timed(line, duration: entry.duration, speech: speech[entry.index]) : nil
         cutoutImages = FramePainter.cutoutImages(of: panel, project: project.id, store: store)
         openImages = FramePainter.openImages(of: panel, project: project.id, store: store)
+        actionImages = FramePainter.actionImages(of: panel, project: project.id, store: store)
+        shutImages = FramePainter.shutImages(of: panel, project: project.id, store: store)
         first = at == 0 ? titleEnd : ends[at - 1]
         mouth = voiceLevels[entry.index]?.mouthOpen(frames: Int(max(0, ends[at] - first)), framesPerSecond: rate, from: Double(first) / rate - entry.start) ?? []
         from = at > 0 && panel.dissolveIn && !panel.fadeIn ? try lastPicture(of: at - 1) : nil
@@ -190,7 +194,8 @@ final class StoryFrames {
         let time = max(0, entry.duration - 1 / rate)
         let behind = panel.withoutBackground ? nil : FramePainter.background(of: panel, in: project, store: store)
         let pictures = FramePainter.pictures(of: panel.frames[panel.frameIndex(at: time, fps: project.framesPerSecond)], project: project.id, store: store)
-        let placed = FramePainter.placed(panel.cutouts, images: FramePainter.cutoutImages(of: panel, project: project.id, store: store), open: [], at: 1)
+        let placed = FramePainter.placed(panel.cutouts, images: FramePainter.cutoutImages(of: panel, project: project.id, store: store), open: [],
+                                         frames: FramePainter.actionImages(of: panel, project: project.id, store: store), at: 1, time: time, fps: project.framesPerSecond)
         let made = try FramePainter.frame(
             background: behind, drawing: pictures.drawing, photo: pictures.photo, cutouts: placed,
             bubbles: panel.bubbles.filter { $0.isVisible(at: time + 0.0001) },
