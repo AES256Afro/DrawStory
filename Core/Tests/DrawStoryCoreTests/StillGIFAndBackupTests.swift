@@ -78,6 +78,57 @@ final class StillGIFAndBackupTests: XCTestCase {
         XCTAssertTrue(middle.b > 150 && middle.r < 110, "the same photo used as the picture is in it: \(middle)")
     }
 
+    func testAStillOfACloseUpPanelIsItsClosePartAndAZoomGivesTheWholePicture() throws {
+        var panel = Panel()
+        panel.motion = .closeUp
+        // The close part is the left half of the page's width, from 0.2 to 0.7 of its height.
+        panel.zoomX = 0.25
+        panel.zoomY = 0.45
+        panel.zoomWidth = 0.5
+        var project = StoryProject(title: "Close", panels: [panel])
+        project = try store.save(project)
+        // The block covers 0.2 to 0.3 of the page's width and 0.3 to 0.6 of its height.
+        try writeDrawing(to: store.imageURL(project: project.id, panel: project.panels[0].id), x: 0.2...0.3)
+
+        let close = try StillExporter.image(project: project, store: store, panel: 0, frame: 0, caption: false)
+        XCTAssertEqual([close.width, close.height], [1920, 1080], "a close-up still has the project's full size")
+        XCTAssertTrue(isDark(close, x: 0.5, y: 0.5), "the block is twice as large and in the middle")
+        XCTAssertTrue(isWhite(close, x: 0.25, y: 0.5), "where the block is on the whole page there is paper")
+        XCTAssertTrue(isWhite(close, x: 0.7, y: 0.5))
+        XCTAssertTrue(isDark(close, x: 0.5, y: 0.25), "it is twice as tall too, and placed from the top")
+        XCTAssertTrue(isWhite(close, x: 0.5, y: 0.1))
+
+        project.panels[0].motion = .zoomIn
+        let whole = try StillExporter.image(project: project, store: store, panel: 0, frame: 0, caption: false)
+        XCTAssertTrue(isDark(whole, x: 0.25, y: 0.45), "a zoom's still is the whole picture")
+        XCTAssertTrue(isWhite(whole, x: 0.5, y: 0.45))
+        XCTAssertTrue(isWhite(whole, x: 0.25, y: 0.25))
+    }
+
+    func testABlackPageIsBlackInAStillAndInACloseUp() throws {
+        var panel = Panel(stillDuration: 1.0)
+        panel.blackPage = true
+        var project = StoryProject(title: "Night", panels: [panel, Panel(stillDuration: 1.0)])
+        project = try store.save(project)
+
+        let black = try StillExporter.image(project: project, store: store, panel: 0, frame: 0, caption: false)
+        XCTAssertTrue(isDark(black, x: 0.03, y: 0.05), "the page is black to its corner")
+        XCTAssertTrue(isDark(black, x: 0.5, y: 0.5))
+        let white = try StillExporter.image(project: project, store: store, panel: 1, frame: 0, caption: false)
+        XCTAssertTrue(isWhite(white, x: 0.5, y: 0.5), "the panel after it still has a white page")
+
+        // A close-up of a black page is black too: the page is filled before the zoom.
+        project.panels[0].motion = .closeUp
+        project.panels[0].zoomWidth = 0.3
+        let close = try StillExporter.image(project: project, store: store, panel: 0, frame: 0, caption: false)
+        XCTAssertTrue(isDark(close, x: 0.03, y: 0.05) && isDark(close, x: 0.97, y: 0.95))
+
+        var decoded = try JSONDecoder().decode(Panel.self, from: JSONEncoder().encode(project.panels[0]))
+        XCTAssertTrue(decoded.blackPage, "the choice is saved with the panel")
+        decoded = try JSONDecoder().decode(Panel.self, from: Data(#"{"id":"\#(UUID().uuidString)"}"#.utf8))
+        XCTAssertFalse(decoded.blackPage, "a panel saved before the choice existed has a white page")
+    }
+
     func testStillWithABadIndexThrows() throws {
         let project = try store.create(title: "One")
         let url = root.appendingPathComponent("never.png")

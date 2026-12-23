@@ -19,6 +19,7 @@ struct ProjectView: View {
                 case .mix: MixView(editor: editor)
                 case .staging: StagingView(editor: editor)
                 case .library: LibraryView(editor: editor)
+                case .background: BackgroundView(editor: editor)
                 case .export: ExportView(editor: editor)
                 case .script: ScriptView(editor: editor)
                 case .cards: CardsView(editor: editor)
@@ -27,6 +28,16 @@ struct ProjectView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Theme.ground.ignoresSafeArea())
+        .onChange(of: editor.tab) { old, _ in
+            // Whatever way the background screen is left (Done, a tab, a link), its drawing is saved and the
+            // open panel's frame goes back on the canvas before another screen draws on it.
+            if old == .background {
+                editor.endBackgroundEditing()
+            }
+        }
+        .sheet(isPresented: Binding(get: { editor.cutSheetShown }, set: { editor.cutSheetShown = $0 })) {
+            VoiceCutSheet(editor: editor)
+        }
         .alert("DrawStory", isPresented: Binding(get: { editor.message != nil }, set: { if !$0 { editor.message = nil } })) {
             Button("OK") {}
         } message: {

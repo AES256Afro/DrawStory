@@ -3,14 +3,20 @@ import Foundation
 /// File layout under `root` (the app's Documents folder, visible in Files):
 ///
 ///     Projects/<project id>/project.json
-///     Projects/<project id>/panels/<frame id>.drawing   PencilKit data, for editing
+///     Projects/<project id>/panels/<frame id>.drawing   PencilKit data, for editing. The app writes a frame that has
+///                                                       layers as JSON holding each layer's PencilKit data; this
+///                                                       package only ever copies and moves the file.
 ///     Projects/<project id>/panels/<frame id>.png       the drawing as a picture
 ///     Projects/<project id>/panels/<frame id>.photo.jpg a photo under the drawing, when the frame has one
 ///     Projects/<project id>/panels/<panel id>.m4a       the panel's voice take
 ///     Projects/<project id>/sounds/<sound id>.m4a       a sound effect or the music
 ///     Projects/<project id>/cutouts/<cut-out id>.png    a cut-out's picture
+///     Projects/<project id>/cutouts/<cut-out id>.open.png a talking cut-out's second picture, shown while the voice is loud
+///     Projects/<project id>/backgrounds/<scene id>.drawing a scene's background, PencilKit data, for editing
+///     Projects/<project id>/backgrounds/<scene id>.png  the background as a picture, painted under every panel of the scene
 ///     Projects/<project id>/history/<frame id>/*.drawing earlier versions of a frame's drawing
 ///     Projects/<project id>/trash/<entry id>/           a deleted panel or frame: entry.json and its files
+///     Projects/<project id>/reference.jpg               a picture to look at while drawing; the app writes it, the video never has it
 ///
 /// A panel's first frame has the panel's own id.
 ///     Exports/<title> <date>.mp4
@@ -54,6 +60,18 @@ public struct ProjectStore: Sendable {
 
     public func cutoutURL(project: UUID, cutout: UUID) -> URL {
         directory(for: project).appendingPathComponent("cutouts", isDirectory: true).appendingPathComponent("\(cutout.uuidString).png")
+    }
+
+    public func cutoutOpenURL(project: UUID, cutout: UUID) -> URL {
+        directory(for: project).appendingPathComponent("cutouts", isDirectory: true).appendingPathComponent("\(cutout.uuidString).open.png")
+    }
+
+    public func backgroundDrawingURL(project: UUID, scene: UUID) -> URL {
+        directory(for: project).appendingPathComponent("backgrounds", isDirectory: true).appendingPathComponent("\(scene.uuidString).drawing")
+    }
+
+    public func backgroundImageURL(project: UUID, scene: UUID) -> URL {
+        directory(for: project).appendingPathComponent("backgrounds", isDirectory: true).appendingPathComponent("\(scene.uuidString).png")
     }
 
     public func historyDirectory(project: UUID, frame: UUID) -> URL {
@@ -119,7 +137,8 @@ public struct ProjectStore: Sendable {
         var files = panel.frames.flatMap { frameFiles(project: project, frame: $0.id) }
         files.append(voiceURL(project: project, panel: panel.id))
         files += panel.sounds.map { soundURL(project: project, sound: $0.id) }
-        files += panel.cutouts.map { cutoutURL(project: project, cutout: $0.id) }
+        // The second picture is listed whether or not the cut-out talks now: turning talking off leaves the file in place.
+        files += panel.cutouts.flatMap { [cutoutURL(project: project, cutout: $0.id), cutoutOpenURL(project: project, cutout: $0.id)] }
         return files
     }
 
@@ -133,6 +152,13 @@ public struct ProjectStore: Sendable {
     /// Removes everything a panel keeps on disk for good: every frame's files, the voice take, the sounds and the cut-out pictures.
     public func deletePanelFiles(project: UUID, panel: Panel) {
         for url in panelFiles(project: project, panel: panel) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Removes a scene's background for good: the drawing and its picture.
+    public func deleteBackgroundFiles(project: UUID, scene: UUID) {
+        for url in [backgroundDrawingURL(project: project, scene: scene), backgroundImageURL(project: project, scene: scene)] {
             try? FileManager.default.removeItem(at: url)
         }
     }

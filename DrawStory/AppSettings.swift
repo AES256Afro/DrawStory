@@ -81,6 +81,30 @@ final class LibraryModel {
         }
     }
 
+    /// False for a stamp that is only a picture: one pasted or imported and kept from Staging. It has no strokes to
+    /// place on a frame, and it is added to a panel as a cut-out.
+    func hasStrokes(_ id: UUID) -> Bool {
+        let size = (try? FileManager.default.attributesOfItem(atPath: store.stampDrawingURL(id).path)[.size] as? Int) ?? 0
+        return size > 0
+    }
+
+    /// Keeps a picture in the library, to lay over any panel of any project again.
+    func addPicture(name: String, image: Data, width: Double, height: Double) {
+        addStamp(name: freeName(name), drawing: Data(), image: image, width: width, height: height)
+    }
+
+    /// `name`, or `name` with the first number from 2 that no stamp has. A cut-out that came from the library
+    /// carries its stamp's name, so keeping it again would put two entries with one name in the list.
+    func freeName(_ name: String) -> String {
+        // The store trims a name before it saves it, so the comparison has to be with the trimmed one.
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let taken = Set(index.stamps.map(\.name))
+        guard taken.contains(name) else { return name }
+        var number = 2
+        while taken.contains("\(name) \(number)") { number += 1 }
+        return "\(name) \(number)"
+    }
+
     func removeStamp(_ id: UUID) {
         try? store.removeStamp(id)
         stampImages[id] = nil

@@ -20,12 +20,17 @@ public enum StillError: Error, LocalizedError, Equatable {
     }
 }
 
-/// Saves one frame of a panel as a picture, the way the video shows it when the panel starts.
+/// Saves one frame of a panel as a picture: the panel as a comic panel, not one moment of the video.
 public enum StillExporter {
-    /// The frame's photo (unless it is only a guide), its drawing, the panel's cut-outs at their starting places and
-    /// its bubbles, at the project's full size and without pan or zoom. `panel` is a position in `project.panels` and `frame` a
+    /// The scene's background when it has one and the panel keeps it, the frame's photo (unless it is only a guide), its drawing, the panel's
+    /// cut-outs at their starting places and its bubbles, at the project's full size and without pan or zoom. `panel` is a position in `project.panels` and `frame` a
     /// position in that panel's `frames`, both counted from 0. With `caption` on, the panel's text is drawn over the
     /// bottom as in a video with captions; the project's own `showCaptions` is not looked at.
+    ///
+    /// Every bubble of the panel is painted, whatever its `start` and `duration`: a comic panel shows all of its
+    /// words at once, and the video is where a bubble comes and goes. For the same reason a talking cut-out shows
+    /// its usual picture, the one with the mouth closed, and never its second one. A close-up panel gives its close
+    /// part, as the video shows it; a zoom or a slide gives the whole picture.
     public static func image(project: StoryProject, store: ProjectStore, panel: Int, frame: Int, caption: Bool) throws -> CGImage {
         guard project.panels.indices.contains(panel) else {
             throw StillError.noSuchPanel(index: panel, count: project.panels.count)
@@ -37,7 +42,8 @@ public enum StillExporter {
         let pictures = FramePainter.pictures(of: shown.frames[frame], project: project.id, store: store)
         let cutouts = FramePainter.placed(shown.cutouts, images: FramePainter.cutoutImages(of: shown, project: project.id, store: store), at: 0)
         let text = caption ? shown.text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-        let buffer = try FramePainter.frame(drawing: pictures.drawing, photo: pictures.photo, cutouts: cutouts, bubbles: shown.bubbles, caption: text, layout: FramePainter.Layout(width: project.width, height: project.height))
+        let background = FramePainter.background(of: shown, in: project, store: store)
+        let buffer = try FramePainter.frame(background: background, drawing: pictures.drawing, photo: pictures.photo, cutouts: cutouts, bubbles: shown.bubbles, visible: shown.motion == .closeUp ? shown.closeRect : CGRect(x: 0, y: 0, width: 1, height: 1), ofPicture: true, blackPage: shown.blackPage, caption: text, layout: FramePainter.Layout(width: project.width, height: project.height))
         guard let picture = FramePainter.picture(from: buffer) else { throw ExportError.cannotCreateFrame }
         return picture
     }

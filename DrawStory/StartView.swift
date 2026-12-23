@@ -446,10 +446,12 @@ private struct ProjectCard: View {
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line, lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .task(id: project.updatedAt) {
-            guard let first = project.panels.first?.frames.first else { return }
-            let drawn = UIImage(contentsOfFile: store.imageURL(project: project.id, panel: first.id).path)
-            let photo = first.photo == .picture ? UIImage(contentsOfFile: store.photoURL(project: project.id, frame: first.id).path) : nil
-            thumbnail = (photo ?? drawn)?.preparingThumbnail(of: CGSize(width: 640, height: 640))
+            // The first panel as the video shows it: photo, drawing, cut-outs, text and bubbles.
+            guard let picture = try? StillExporter.image(project: project, store: store, panel: 0, frame: 0, caption: false) else {
+                thumbnail = nil
+                return
+            }
+            thumbnail = UIImage(cgImage: picture).preparingThumbnail(of: CGSize(width: 640, height: 640))
         }
     }
 

@@ -1,6 +1,39 @@
 import DrawStoryCore
 import SwiftUI
 
+/// A panel's picture on its card. A close-up panel shows its close part, as the video does, so the card of a
+/// duplicated panel does not look like the wide one it was copied from.
+private struct ShotPicture: View {
+    var editor: EditorModel
+    let panel: Panel
+    @State private var close: UIImage?
+
+    /// Changes when the close picture has to be made again: another part, or a new drawing under it.
+    private struct Key: Hashable {
+        var isCloseUp: Bool
+        var x: Double
+        var y: Double
+        var width: Double
+        var drawing: ObjectIdentifier?
+    }
+
+    var body: some View {
+        let thumbnail = panel.frames.first.flatMap { editor.thumbnails[$0.id] }
+        let part = panel.closeRect
+        ZStack {
+            Color.white
+            if panel.motion == .closeUp, let close {
+                Image(uiImage: close).resizable().scaledToFit()
+            } else if let thumbnail {
+                Image(uiImage: thumbnail).resizable().scaledToFit()
+            }
+        }
+        .task(id: Key(isCloseUp: panel.motion == .closeUp, x: part.minX, y: part.minY, width: part.width, drawing: thumbnail.map(ObjectIdentifier.init))) {
+            close = panel.motion == .closeUp ? editor.closePicture(of: panel) : nil
+        }
+    }
+}
+
 /// Scenes on the left, the chosen scene's panels as cards: picture, one line of text, length, voice.
 struct StoryboardView: View {
     var editor: EditorModel
@@ -168,6 +201,9 @@ struct StoryboardView: View {
                         .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                     Spacer()
+                    Button { editor.editBackground(of: scene.id) } label: { Text(scene.hasBackground ? "Change the scene's background" : "Draw a background for the scene").fixedSize() }
+                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13))
+                        .disabled(editor.recorder.isRecording)
                     if editor.project.scenes.count > 1 {
                         Button("Delete scene") { confirmDeleteScene = true }
                             .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13))
@@ -191,13 +227,8 @@ struct StoryboardView: View {
                 editor.select(index)
                 editor.tab = .quick
             } label: {
-                ZStack {
-                    Color.white
-                    if let first = panel.frames.first, let thumbnail = editor.thumbnails[first.id] {
-                        Image(uiImage: thumbnail).resizable().scaledToFit()
-                    }
-                }
-                .aspectRatio(editor.canvasSize.width / editor.canvasSize.height, contentMode: .fit)
+                ShotPicture(editor: editor, panel: panel)
+                    .aspectRatio(editor.canvasSize.width / editor.canvasSize.height, contentMode: .fit)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open panel \(editor.project.label(forPanelAt: index)) in Quick")
@@ -240,9 +271,21 @@ struct StoryboardView: View {
                     Menu {
                         Button("Move earlier") { editor.movePanel(at: index, by: -1) }.disabled(first)
                         Button("Move later") { editor.movePanel(at: index, by: 1) }.disabled(last)
+                        Button("Duplicate panel") { editor.duplicatePanel(at: index) }
+                        Button(panel.blackPage ? "Make the page white" : "Make the page black") {
+                            editor.setBlackPage(!panel.blackPage, at: index)
+                        }
+                        if editor.project.scenes.first(where: { $0.id == panel.sceneID })?.hasBackground == true {
+                            Button(panel.withoutBackground ? "Show the scene's background here" : "Leave out the scene's background here") {
+                                editor.setWithoutBackground(!panel.withoutBackground, at: index)
+                            }
+                        }
                         if panel.voiceDuration != nil {
                             Button("Record the voice again") { Task { await editor.toggleRecording(at: index) } }
                             Button("Delete the voice", role: .destructive) { editor.deleteVoice(at: index) }
+                        } else if !panel.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            // Only without a take: replacing a recorded voice is asked about first, in Script.
+                            Button("Have the iPad speak the text") { Task { await editor.speakText(at: index) } }
                         }
                         Button("Delete panel", role: .destructive) { panelToDelete = panel.id }
                     } label: {

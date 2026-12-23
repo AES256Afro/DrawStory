@@ -42,12 +42,7 @@ public enum VoiceProcessor {
         }
 
         try? FileManager.default.removeItem(at: output)
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatMPEG4AAC,
-            AVSampleRateKey: format.sampleRate,
-            AVNumberOfChannelsKey: format.channelCount,
-            AVEncoderBitRateKey: 96_000
-        ]
+        let settings = VoiceSplitter.aacSettings(for: format)
         let destination = try AVAudioFile(forWriting: output, settings: settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount) else {
             throw VoiceError.renderFailed("no buffer")

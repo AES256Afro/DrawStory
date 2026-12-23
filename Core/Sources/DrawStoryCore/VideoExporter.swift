@@ -21,19 +21,48 @@ public enum ExportError: Error, LocalizedError {
 }
 
 /// The shape of an exported video.
-public enum VideoShape: String, CaseIterable, Sendable {
+public enum VideoShape: String, CaseIterable, Codable, Sendable {
     /// The project's own width and height.
     case asDrawn
     /// 9:16, cut from the middle of each picture: the full height and the middle column. A pan or zoom moves inside
     /// that column, and cards and captions are laid out for its width. A project that is already that narrow is
     /// exported as drawn.
     case tall
+    /// 1:1, cut from the middle of each picture the way the tall cut is: the full height and a middle column as
+    /// wide as the picture is high. A project that is not wider than it is high is exported as drawn.
+    case square
+    /// 9:16 with nothing cut: the video is as wide as the picture is high, the whole picture is scaled to that width
+    /// and sits in the middle, and the frame above and below it is black. The band above can carry the project's
+    /// headline and the one below the captions. A project that is not wider than it is high is exported as drawn.
+    case tallBands
+    /// 1:1 with the whole picture between two black bands, laid out the way `tallBands` is.
+    case squareBands
 
     public var label: String {
         switch self {
         case .asDrawn: return "As drawn"
         case .tall: return "Tall 9:16"
+        case .square: return "Square 1:1"
+        case .tallBands: return "Tall 9:16 with bands"
+        case .squareBands: return "Square with bands"
         }
+    }
+
+    /// True for the shapes that fit the whole picture between a black band above and one below.
+    public var hasBands: Bool {
+        self == .tallBands || self == .squareBands
+    }
+
+    /// True for the shapes that show only the middle column of a wide picture.
+    public var cutsPicture: Bool {
+        self == .tall || self == .square
+    }
+
+    // A file from a newer version can name a shape this version does not know. It is read as drawn: one unknown
+    // word must not keep the whole project from loading.
+    public init(from decoder: Decoder) throws {
+        let name = try decoder.singleValueContainer().decode(String.self)
+        self = VideoShape(rawValue: name) ?? .asDrawn
     }
 
     /// The video's size for a project `width` x `height`, before any size limit makes it smaller.
@@ -45,6 +74,15 @@ public enum VideoShape: String, CaseIterable, Sendable {
             // H.264 keeps one color for every two by two pixels, so it needs an even width.
             let column = max(2, 2 * Int((Double(height) * 9 / 32).rounded()))
             return column < width ? (column, height) : (width, height)
+        case .square:
+            let column = max(2, 2 * (height / 2))
+            return column < width ? (column, height) : (width, height)
+        case .tallBands:
+            let side = max(2, 2 * (height / 2))
+            return side < width ? (side, 2 * Int((Double(side) * 16 / 18).rounded())) : (width, height)
+        case .squareBands:
+            let side = max(2, 2 * (height / 2))
+            return side < width ? (side, side) : (width, height)
         }
     }
 }
@@ -92,15 +130,23 @@ public enum SizeLimitError: Error, LocalizedError, Equatable {
 }
 
 /// Turns a project into an H.264 MP4. The title card comes first when it is on. Then each panel shows for its length:
-/// one drawing held, or its frames played and repeated, with any pan, zoom, sliding cut-outs and bubbles. Voices and
-/// sound effects start with their panels, music runs under everything, and the end card comes last.
+/// one drawing held, or its frames played and repeated from the panel's `loopStart`, with any pan, zoom and sliding
+/// cut-outs, over its scene's background when the scene has one and the panel keeps it. A bubble is painted only while it is visible
+/// (`Bubble.isVisible(at:)`), and a talking cut-out shows its second picture while the panel's voice is loud
+/// (`VoiceLevels`). Voices and sound effects start with their panels, music runs under everything, and the end card
+/// comes last.
+///
+/// In a shape with bands (`VideoShape.hasBands`) the picture sits between two black bands. The project's `headline`
+/// is in the top band on every frame, the cards' too, and the captions are in the bottom band. With
+/// `StoryProject.wordCaptions` a caption is one word at a time (`CaptionWords`), spread over the part of the panel
+/// in which its voice sounds.
 ///
 /// The sound is mixed into a file of its own first. The picture is then encoded once and the two are joined as they
 /// are, so the picture's bitrate is the one asked for here.
 public struct VideoExporter: Sendable {
     /// Output frame rate. Services expect a normal rate even when the drawings change far less often.
     public var framesPerSecond: Int32
-    /// The project's own shape, or a tall cut from the middle of a wide project.
+    /// The project's own shape, a cut from the middle of a wide project, or the whole picture between two bands.
     public var shape: VideoShape
     /// The most bytes the finished file may have, or nil for no limit. To fit, the picture gets a lower bitrate and,
     /// when that is not enough for its size, fewer pixels in the same shape. The sound is never changed.
@@ -146,6 +192,13 @@ public struct VideoExporter: Sendable {
         let total = project.totalDuration
         var voices: [AudioClip] = []
         var effects: [AudioClip] = []
+        // By position in `project.panels`. Read here and not while painting: a size limit can paint the picture
+        // up to three times, and each take should be read once.
+        var voiceLevels: [Int: VoiceLevels] = [:]
+        // The stretch of each voiced panel in which its take sounds, for captions that show one word at a time.
+        // Read here for the same reason.
+        var speech: [Int: ClosedRange<Double>] = [:]
+        let wordCaptions = project.showCaptions && project.wordCaptions
         for entry in timeline {
             let panel = project.panels[entry.index]
             if panel.voiceDuration != nil {
@@ -158,6 +211,14 @@ public struct VideoExporter: Sendable {
                         url = processed
                     }
                     voices.append(AudioClip(url: url, start: entry.start, maxDuration: entry.duration, volume: 1))
+                    // The pitch effect keeps the take's length, so the take as recorded is loud at the same times.
+                    if panel.cutouts.contains(where: { $0.talks && fm.fileExists(atPath: store.cutoutOpenURL(project: project.id, cutout: $0.id).path) }) {
+                        voiceLevels[entry.index] = VoiceLevels(of: source)
+                    }
+                    // A take that cannot be read or holds no sound leaves the words the whole panel.
+                    if wordCaptions, let parts = try? VoiceSplitter.speechSegments(in: source), let first = parts.first, let last = parts.last {
+                        speech[entry.index] = first.lowerBound...last.upperBound
+                    }
                 }
             }
             for sound in panel.sounds {
@@ -200,12 +261,12 @@ public struct VideoExporter: Sendable {
         var smallest: ExportedVideo?
         for attempt in 1...VideoExporter.tries {
             let pixels = VideoExporter.scaled(full, by: VideoExporter.sizeSteps[plan.step])
-            let layout = FramePainter.Layout(width: full.width, height: full.height, pictureWidth: project.width, pixelWidth: pixels.width, pixelHeight: pixels.height)
+            let layout = self.layout(for: project, pixels: pixels)
             // The first try moves the bar to 0.9 as an export without a limit does. A later try cannot take it back,
             // so each one moves it half of what is left.
             let reached = attempt == 1 ? 0 : 1 - 0.1 * pow(0.5, Double(attempt - 2))
             let goal = attempt == 1 ? 0.9 : 1 - 0.1 * pow(0.5, Double(attempt - 1))
-            try await writeFrames(project: project, store: store, timeline: timeline, layout: layout, bitrate: plan.bitrate, to: silent) { done in
+            try await writeFrames(project: project, store: store, timeline: timeline, voiceLevels: voiceLevels, speech: speech, layout: layout, bitrate: plan.bitrate, to: silent) { done in
                 progress?(reached + (goal - reached) * done)
             }
             var finished = silent
@@ -237,6 +298,15 @@ public struct VideoExporter: Sendable {
         }
         let best = smallest ?? ExportedVideo(width: full.width, height: full.height, bytes: 0)
         throw SizeLimitError.cannotFit(limit: maxBytes ?? 0, smallest: best.bytes, width: best.width, height: best.height)
+    }
+
+    /// The sizes the frames of `project` are painted for in this shape, with `pixels` the video's size after any
+    /// size limit. A shape with bands lays the picture out at the project's own size and scales it into the middle
+    /// of the frame. A project such a shape exports as drawn gets no bands.
+    func layout(for project: StoryProject, pixels: (width: Int, height: Int)) -> FramePainter.Layout {
+        let full = shape.size(width: project.width, height: project.height)
+        let banded = shape.hasBands && full.width < project.width
+        return FramePainter.Layout(width: full.width, height: full.height, pictureWidth: project.width, pixelWidth: pixels.width, pixelHeight: pixels.height, canvas: banded ? CGSize(width: project.width, height: project.height) : nil)
     }
 
     // MARK: Size limit
@@ -277,8 +347,10 @@ public struct VideoExporter: Sendable {
 
     // MARK: Video
 
-    /// Encodes the picture without sound. `progress` goes from 0 to 1.
-    private func writeFrames(project: StoryProject, store: ProjectStore, timeline: [TimelineEntry], layout: FramePainter.Layout, bitrate: Int, to url: URL, progress: (Double) -> Void) async throws {
+    /// Encodes the picture without sound. `voiceLevels` holds the take of each panel whose cut-outs talk and `speech`
+    /// the stretch in which each voiced panel's take sounds, both by the panel's position in the project.
+    /// `progress` goes from 0 to 1.
+    private func writeFrames(project: StoryProject, store: ProjectStore, timeline: [TimelineEntry], voiceLevels: [Int: VoiceLevels], speech: [Int: ClosedRange<Double>], layout: FramePainter.Layout, bitrate: Int, to url: URL, progress: (Double) -> Void) async throws {
         let width = layout.pixelWidth
         let height = layout.pixelHeight
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -320,24 +392,39 @@ public struct VideoExporter: Sendable {
         }
 
         if project.titleCard.enabled {
-            let card = try FramePainter.card(project.titleCard, layout: layout)
+            let card = try FramePainter.card(project.titleCard, headline: project.headline, layout: layout)
             let end = Int64((project.leadIn * rate).rounded())
             while frame < end {
                 try await append(card)
             }
         }
 
+        // One scene's background is kept at a time, like a frame's pictures. Panels come in scene order, so each
+        // background is read once.
+        var background: (scene: UUID?, image: CGImage?)?
         for entry in timeline {
             let panel = project.panels[entry.index]
-            let caption = project.showCaptions ? panel.text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            // A panel that goes without the background does not read it: the next panel of its scene still does.
+            if !panel.withoutBackground, background == nil || background?.scene != panel.sceneID {
+                background = (panel.sceneID, FramePainter.background(of: panel, in: project, store: store))
+            }
+            let behind = panel.withoutBackground ? nil : background?.image
+            let line = project.showCaptions ? panel.text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            let words = project.showCaptions && project.wordCaptions ? CaptionWords.timed(line, duration: entry.duration, speech: speech[entry.index]) : nil
             let cutoutImages = FramePainter.cutoutImages(of: panel, project: project.id, store: store)
+            let openImages = FramePainter.openImages(of: panel, project: project.id, store: store)
             let moving = panel.isAnimatedStill
             // One frame's pictures are kept at a time: a long stop-motion panel would not fit in memory otherwise.
             var shown = -1
             var drawing: CGImage?
             var photo: CGImage?
             var buffer: CVPixelBuffer?
+            var paintedBubbles: [Bubble] = []
+            var paintedOpen = false
+            var paintedCaption = ""
+            let first = frame
             let end = Int64(((entry.start + entry.duration) * rate).rounded())
+            let mouth = voiceLevels[entry.index]?.mouthOpen(frames: Int(max(0, end - first)), framesPerSecond: rate, from: Double(first) / rate - entry.start) ?? []
             while frame < end {
                 let time = Double(frame) / rate - entry.start
                 let index = panel.frameIndex(at: time, fps: project.framesPerSecond)
@@ -346,11 +433,24 @@ public struct VideoExporter: Sendable {
                     shown = index
                     buffer = nil
                 }
-                // A still picture is painted once and reused. A pan, zoom or sliding cut-out needs a new painting for every video frame.
+                // A panel's first video frame can lie a part of a frame before the panel's start, and a bubble that
+                // starts at 0 belongs on it. The hair keeps a video frame that sits exactly on a bubble's start or
+                // end on the right side of it when the subtraction above comes out a little under.
+                let bubbles = panel.bubbles.filter { $0.isVisible(at: max(0, time) + 0.0001) }
+                let open = !mouth.isEmpty && mouth[Int(frame - first)]
+                let caption = words.map { CaptionWords.word(in: $0, at: max(0, time))?.uppercased() ?? "" } ?? line
+                if bubbles != paintedBubbles || open != paintedOpen || caption != paintedCaption {
+                    buffer = nil
+                }
+                // A still picture is painted once and reused until a bubble comes or goes, a mouth opens or closes or
+                // the caption's word changes. A pan, zoom or sliding cut-out needs a new painting for every video frame.
                 if buffer == nil || moving {
                     let done = entry.duration > 0 ? min(max(time / entry.duration, 0), 1) : 0
-                    let placed = FramePainter.placed(panel.cutouts, images: cutoutImages, at: done)
-                    buffer = try FramePainter.frame(drawing: drawing, photo: photo, cutouts: placed, bubbles: panel.bubbles, visible: panel.motion.visibleRect(at: done), caption: caption, layout: layout)
+                    let placed = FramePainter.placed(panel.cutouts, images: cutoutImages, open: open ? openImages : [], at: done)
+                    buffer = try FramePainter.frame(background: behind, drawing: drawing, photo: photo, cutouts: placed, bubbles: bubbles, visible: panel.visibleRect(at: done), ofPicture: panel.motion.usesClosePart, blackPage: panel.blackPage, shade: panel.shade(at: time, duration: entry.duration, step: 1 / rate), caption: caption, oneWord: words != nil, headline: project.headline, layout: layout)
+                    paintedBubbles = bubbles
+                    paintedOpen = open
+                    paintedCaption = caption
                 }
                 if let buffer {
                     try await append(buffer)
@@ -360,7 +460,7 @@ public struct VideoExporter: Sendable {
         }
 
         if project.endCard.enabled {
-            let card = try FramePainter.card(project.endCard, layout: layout)
+            let card = try FramePainter.card(project.endCard, headline: project.headline, layout: layout)
             let end = Int64((total * rate).rounded())
             while frame < end {
                 try await append(card)
@@ -501,34 +601,50 @@ public struct VideoExporter: Sendable {
     }
 }
 
-/// Paints one video frame into a pixel buffer: the page, an optional photo, the drawing, cut-outs, bubbles, an optional caption.
+/// Paints one video frame into a pixel buffer: the page, an optional scene background, an optional photo, the drawing,
+/// cut-outs, bubbles, an optional caption. A frame with bands also gets its two black bands and an optional headline.
 enum FramePainter {
     static let ink = CGColor(red: 0x1B / 255, green: 0x1F / 255, blue: 0x24 / 255, alpha: 1)
     static let white = CGColor(red: 1, green: 1, blue: 1, alpha: 1)
+    static let black = CGColor(red: 0, green: 0, blue: 0, alpha: 1)
 
     /// The sizes a frame is painted for.
     struct Layout: Equatable {
-        /// The frame that everything is laid out in, in the project's units.
+        /// The frame that everything is laid out in, in the project's units. With bands the units are the video's
+        /// own pixels before any size limit.
         var width: Int
         var height: Int
         /// The whole picture's width in the same units. Wider than the frame for a tall cut, which shows the
-        /// picture's middle column.
+        /// picture's middle column. With bands it is the project's width.
         var pictureWidth: Int
         /// The pixels that are painted. Fewer than the frame's units when a size limit makes the video smaller.
         var pixelWidth: Int
         var pixelHeight: Int
+        /// The project's own size when the frame has a black band above and below the picture, nil when it has
+        /// none. The picture is then laid out at this size, as it is for a video as drawn, and scaled into `stage`.
+        var canvas: CGSize?
 
         /// The whole picture at its own size.
         init(width: Int, height: Int) {
             self.init(width: width, height: height, pictureWidth: width, pixelWidth: width, pixelHeight: height)
         }
 
-        init(width: Int, height: Int, pictureWidth: Int, pixelWidth: Int, pixelHeight: Int) {
+        init(width: Int, height: Int, pictureWidth: Int, pixelWidth: Int, pixelHeight: Int, canvas: CGSize? = nil) {
             self.width = width
             self.height = height
             self.pictureWidth = pictureWidth
             self.pixelWidth = pixelWidth
             self.pixelHeight = pixelHeight
+            self.canvas = canvas
+        }
+
+        /// Where the picture sits in a frame with bands, in the frame's units: across its whole width and in the
+        /// middle of its height. nil for a frame without bands.
+        var stage: CGRect? {
+            guard let canvas, canvas.width > 0 else { return nil }
+            // An even height leaves both bands the same whole number of pixels.
+            let high = min(CGFloat(height), max(2, 2 * (CGFloat(width) * canvas.height / canvas.width / 2).rounded()))
+            return CGRect(x: 0, y: (CGFloat(height) - high) / 2, width: CGFloat(width), height: high)
         }
 
         /// Where the whole picture lies in the frame: centered, so a narrower frame cuts the same from both sides.
@@ -547,53 +663,89 @@ enum FramePainter {
         var flipped: Bool
     }
 
-    /// A white frame with the photo filling the picture, the drawing on top scaled to fit, the cut-outs over that, then
-    /// the bubbles, and the caption over the bottom. `visible` is the part of the frame that fills the screen (a unit
-    /// rectangle from the top left); the caption is not moved by it. In a tall cut the frame is the picture's middle
-    /// column, so a pan or zoom moves inside that column, and the caption is laid out for the column's width.
+    /// `shade` from 0 to 1 darkens the picture toward black, for a fade.
+    /// `ofPicture` says that `visible` is a share of the whole picture and not of the frame: true for a close part.
+    /// A white frame (black with `blackPage`) with the scene's background scaled to fit, the photo filling the picture, the drawing on top
+    /// scaled to fit, the cut-outs over that, then the bubbles, and the caption over the bottom. `visible` is the
+    /// part of the frame that fills the screen (a unit rectangle from the top left); the caption is not moved by it.
+    /// In a tall cut the frame is the picture's middle column, so a pan or zoom moves inside that column, and the
+    /// caption is laid out for the column's width. The background belongs to the picture: a pan, a zoom and a tall
+    /// cut treat it as they treat the drawing.
     /// Missing pictures are skipped, so a panel nobody drew on comes out blank.
-    static func frame(drawing: CGImage?, photo: CGImage?, cutouts: [Placed] = [], bubbles: [Bubble] = [], visible: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), caption: String, layout: Layout) throws -> CVPixelBuffer {
+    ///
+    /// In a frame with bands (`layout.canvas`) all of that is scaled into the picture's place between the bands and
+    /// cut at its edges, so a pan or zoom stays off the bands. The caption goes into the band below the picture,
+    /// white on its black: large when it is `oneWord`, smaller and wrapped when it is a whole line. `headline` goes
+    /// into the band above, in capitals. Without bands there is no headline and `oneWord` changes nothing.
+    static func frame(background: CGImage? = nil, drawing: CGImage?, photo: CGImage?, cutouts: [Placed] = [], bubbles: [Bubble] = [], visible: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), ofPicture: Bool = false, blackPage: Bool = false, shade: Double = 0, caption: String, oneWord: Bool = false, headline: String = "", layout: Layout) throws -> CVPixelBuffer {
         try paint(layout) { context, full in
-            let picture = layout.picture(in: full)
-            context.saveGState()
-            if visible.width > 0, visible.width < 1 || visible.minX != 0 || visible.minY != 0 {
-                // Scale the picture up and shift it so the visible part covers the frame. Core Graphics counts y from the bottom.
-                let scale = 1 / visible.width
-                context.translateBy(x: -visible.minX * full.width * scale, y: -(1 - visible.maxY) * full.height * scale)
-                context.scaleBy(x: scale, y: scale)
-            }
-            if let photo {
-                // Fill the picture and crop what does not fit, so a photo never leaves empty bars.
-                let scale = max(picture.width / CGFloat(photo.width), picture.height / CGFloat(photo.height))
-                let size = CGSize(width: CGFloat(photo.width) * scale, height: CGFloat(photo.height) * scale)
-                context.draw(photo, in: CGRect(x: picture.midX - size.width / 2, y: picture.midY - size.height / 2, width: size.width, height: size.height))
-            }
-            if let drawing {
-                let scale = min(picture.width / CGFloat(drawing.width), picture.height / CGFloat(drawing.height))
-                let size = CGSize(width: CGFloat(drawing.width) * scale, height: CGFloat(drawing.height) * scale)
-                context.draw(drawing, in: CGRect(x: picture.midX - size.width / 2, y: picture.midY - size.height / 2, width: size.width, height: size.height))
-            }
-            for cutout in cutouts {
-                let rect = CGRect(
-                    x: picture.minX + cutout.x * picture.width - cutout.width / 2,
-                    y: picture.minY + (1 - cutout.y) * picture.height - cutout.height / 2,
-                    width: cutout.width,
-                    height: cutout.height
-                )
-                if cutout.flipped {
-                    context.saveGState()
-                    context.translateBy(x: rect.midX, y: 0)
-                    context.scaleBy(x: -1, y: 1)
-                    context.translateBy(x: -rect.midX, y: 0)
-                    context.draw(cutout.image, in: rect)
-                    context.restoreGState()
-                } else {
-                    context.draw(cutout.image, in: rect)
+            withPage(layout, in: full, context: context) { page in
+                let picture = layout.picture(in: page)
+                if blackPage {
+                    // Before the zoom, so the page is black to its edges whatever part of it shows.
+                    context.setFillColor(black)
+                    context.fill(page)
+                }
+                context.saveGState()
+                if visible.width > 0, visible.width < 1 || visible.minX != 0 || visible.minY != 0 {
+                    // Scale the picture up and shift it so the visible part covers the frame. Core Graphics counts y from the bottom.
+                    let scale = 1 / visible.width
+                    // A placed close part is a share of the whole picture, which in the shapes that cut the
+                    // picture is wider or taller than the frame. The part takes the picture's place and the frame
+                    // then shows its middle, as it shows the middle of every panel. A slide stays a share of
+                    // the frame, as it always was. Where frame and picture are the same, so are the two.
+                    let whole = ofPicture ? picture : page
+                    context.translateBy(x: whole.minX - (whole.minX + visible.minX * whole.width) * scale,
+                                        y: whole.minY - (whole.minY + (1 - visible.maxY) * whole.height) * scale)
+                    context.scaleBy(x: scale, y: scale)
+                }
+                if let background {
+                    // The app saves it from a canvas of the project's size, as it saves a frame's drawing, so it is fitted the same way.
+                    let scale = min(picture.width / CGFloat(background.width), picture.height / CGFloat(background.height))
+                    let size = CGSize(width: CGFloat(background.width) * scale, height: CGFloat(background.height) * scale)
+                    context.draw(background, in: CGRect(x: picture.midX - size.width / 2, y: picture.midY - size.height / 2, width: size.width, height: size.height))
+                }
+                if let photo {
+                    // Fill the picture and crop what does not fit, so a photo never leaves empty bars.
+                    let scale = max(picture.width / CGFloat(photo.width), picture.height / CGFloat(photo.height))
+                    let size = CGSize(width: CGFloat(photo.width) * scale, height: CGFloat(photo.height) * scale)
+                    context.draw(photo, in: CGRect(x: picture.midX - size.width / 2, y: picture.midY - size.height / 2, width: size.width, height: size.height))
+                }
+                if let drawing {
+                    let scale = min(picture.width / CGFloat(drawing.width), picture.height / CGFloat(drawing.height))
+                    let size = CGSize(width: CGFloat(drawing.width) * scale, height: CGFloat(drawing.height) * scale)
+                    context.draw(drawing, in: CGRect(x: picture.midX - size.width / 2, y: picture.midY - size.height / 2, width: size.width, height: size.height))
+                }
+                for cutout in cutouts {
+                    let rect = CGRect(
+                        x: picture.minX + cutout.x * picture.width - cutout.width / 2,
+                        y: picture.minY + (1 - cutout.y) * picture.height - cutout.height / 2,
+                        width: cutout.width,
+                        height: cutout.height
+                    )
+                    if cutout.flipped {
+                        context.saveGState()
+                        context.translateBy(x: rect.midX, y: 0)
+                        context.scaleBy(x: -1, y: 1)
+                        context.translateBy(x: -rect.midX, y: 0)
+                        context.draw(cutout.image, in: rect)
+                        context.restoreGState()
+                    } else {
+                        context.draw(cutout.image, in: rect)
+                    }
+                }
+                BubbleLayout.draw(bubbles, in: picture, context: context)
+                context.restoreGState()
+                if shade > 0 {
+                    // A fade darkens the picture and what lies on it. The caption and the headline are painted
+                    // after this, so they stay readable through the fade, as subtitles do in a film.
+                    context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: min(shade, 1)))
+                    context.fill(page)
                 }
             }
-            BubbleLayout.draw(bubbles, in: picture, context: context)
-            context.restoreGState()
-            if !caption.isEmpty {
+            if let stage = layout.stage {
+                drawBandTexts(headline: headline, caption: caption, oneWord: oneWord, stage: stage, full: full, context: context)
+            } else if !caption.isEmpty {
                 let text = attributed(caption, size: full.height * 0.045, bold: true, color: white)
                 let padding = CGSize(width: full.height * 0.03, height: full.height * 0.016)
                 let fitted = size(of: text, width: full.width * 0.8)
@@ -610,23 +762,102 @@ enum FramePainter {
         }
     }
 
-    /// A white frame with the card's text in the middle.
-    static func card(_ card: TextCard, layout: Layout) throws -> CVPixelBuffer {
+    /// A white frame with the card's text in the middle. In a frame with bands the card takes the picture's place
+    /// between them, laid out as it is for a video as drawn, and `headline` is in the band above it.
+    static func card(_ card: TextCard, headline: String = "", layout: Layout) throws -> CVPixelBuffer {
         try paint(layout) { context, full in
-            let title = attributed(card.text, size: full.height * 0.09, bold: true, color: ink)
-            let second = attributed(card.secondLine, size: full.height * 0.04, bold: false, color: ink)
-            let room = full.width * 0.84
-            let titleSize = card.text.isEmpty ? .zero : size(of: title, width: room)
-            let secondSize = card.secondLine.isEmpty ? .zero : size(of: second, width: room)
-            let gap = (titleSize.height > 0 && secondSize.height > 0) ? full.height * 0.03 : 0
-            let top = (full.height + titleSize.height + gap + secondSize.height) / 2
-            if titleSize.height > 0 {
-                draw(title, in: CGRect(x: (full.width - room) / 2, y: top - titleSize.height, width: room, height: titleSize.height), context: context)
+            withPage(layout, in: full, context: context) { page in
+                let title = attributed(card.text, size: page.height * 0.09, bold: true, color: ink)
+                let second = attributed(card.secondLine, size: page.height * 0.04, bold: false, color: ink)
+                let room = page.width * 0.84
+                let titleSize = card.text.isEmpty ? .zero : size(of: title, width: room)
+                let secondSize = card.secondLine.isEmpty ? .zero : size(of: second, width: room)
+                let gap = (titleSize.height > 0 && secondSize.height > 0) ? page.height * 0.03 : 0
+                let top = (page.height + titleSize.height + gap + secondSize.height) / 2
+                if titleSize.height > 0 {
+                    draw(title, in: CGRect(x: (page.width - room) / 2, y: top - titleSize.height, width: room, height: titleSize.height), context: context)
+                }
+                if secondSize.height > 0 {
+                    draw(second, in: CGRect(x: (page.width - room) / 2, y: top - titleSize.height - gap - secondSize.height, width: room, height: secondSize.height), context: context)
+                }
             }
-            if secondSize.height > 0 {
-                draw(second, in: CGRect(x: (full.width - room) / 2, y: top - titleSize.height - gap - secondSize.height, width: room, height: secondSize.height), context: context)
+            if let stage = layout.stage {
+                drawBandTexts(headline: headline, caption: "", oneWord: false, stage: stage, full: full, context: context)
             }
         }
+    }
+
+    /// Runs `body` with the rectangle the picture is laid out in. Without bands that is the whole frame. With bands
+    /// the frame is black but for the picture's place in its middle, and `body` paints there in the project's own
+    /// units and cannot paint outside it.
+    private static func withPage(_ layout: Layout, in full: CGRect, context: CGContext, _ body: (CGRect) -> Void) {
+        guard let canvas = layout.canvas, let stage = layout.stage else {
+            body(full)
+            return
+        }
+        context.setFillColor(black)
+        context.fill(full)
+        context.setFillColor(white)
+        context.fill(stage)
+        context.saveGState()
+        context.clip(to: stage)
+        context.translateBy(x: stage.minX, y: stage.minY)
+        context.scaleBy(x: stage.width / canvas.width, y: stage.height / canvas.height)
+        body(CGRect(origin: .zero, size: canvas))
+        context.restoreGState()
+    }
+
+    /// The headline in the band above the picture and the caption in the band below it, white on the bands' black.
+    /// The headline is drawn in capitals on up to 3 lines. A caption of one word gets letters a third of its band's
+    /// height, or smaller when the word is too long for the band's width. A whole line gets letters a seventh of
+    /// the band's height at most and up to 4 lines.
+    private static func drawBandTexts(headline: String, caption: String, oneWord: Bool, stage: CGRect, full: CGRect, context: CGContext) {
+        let title = headline.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if !title.isEmpty {
+            let band = CGRect(x: full.minX, y: stage.maxY, width: full.width, height: full.maxY - stage.maxY)
+            draw(title, inBand: band, largest: band.height / 4, lines: 3, context: context)
+        }
+        if !caption.isEmpty {
+            let band = CGRect(x: full.minX, y: full.minY, width: full.width, height: stage.minY - full.minY)
+            draw(caption, inBand: band, largest: band.height / (oneWord ? 3 : 7), lines: oneWord ? 1 : 4, context: context)
+        }
+    }
+
+    /// Draws `text` white and bold in the middle of `band`, at the largest letter size from `largest` down at which
+    /// it fits on `lines` lines with a margin around it and no word broken.
+    private static func draw(_ text: String, inBand band: CGRect, largest: CGFloat, lines: Int, context: CGContext) {
+        let room = CGSize(width: band.width * 0.9, height: band.height * 0.84)
+        guard room.width > 0, room.height > 0 else { return }
+        var letters = largest
+        var drawn = attributed(text, size: letters, bold: true, color: white)
+        // Text that fits at no size stops shrinking at a twentieth of the largest and is cut at the band's edge.
+        while !fits(drawn, lines: lines, in: room), letters > largest / 20 {
+            letters *= 0.92
+            drawn = attributed(text, size: letters, bold: true, color: white)
+        }
+        let needed = size(of: drawn, width: room.width)
+        context.saveGState()
+        context.clip(to: band)
+        draw(drawn, in: CGRect(x: band.midX - room.width / 2, y: band.midY - needed.height / 2, width: room.width, height: needed.height), context: context)
+        context.restoreGState()
+    }
+
+    /// True when `text`, wrapped to `room`'s width, takes at most `lines` lines and `room`'s height, and every line
+    /// but the last ends at a space or a hyphen.
+    private static func fits(_ text: NSAttributedString, lines: Int, in room: CGSize) -> Bool {
+        let needed = size(of: text, width: room.width)
+        guard needed.height <= room.height else { return false }
+        let setter = CTFramesetterCreateWithAttributedString(text)
+        let frame = CTFramesetterCreateFrame(setter, CFRange(location: 0, length: 0), CGPath(rect: CGRect(x: 0, y: 0, width: room.width, height: needed.height), transform: nil), nil)
+        guard let laid = CTFrameGetLines(frame) as? [CTLine], laid.count <= lines else { return false }
+        let string = text.string as NSString
+        for line in laid.dropLast() {
+            let range = CTLineGetStringRange(line)
+            guard range.length > 0, let last = UnicodeScalar(string.character(at: range.location + range.length - 1)) else { return false }
+            // A line that ends anywhere else was too long for the room and has been broken inside a word.
+            guard CharacterSet.whitespacesAndNewlines.contains(last) || last == "-" else { return false }
+        }
+        return true
     }
 
     private static func paint(_ layout: Layout, _ body: (CGContext, CGRect) -> Void) throws -> CVPixelBuffer {
@@ -693,18 +924,43 @@ enum FramePainter {
         return (drawing, photo)
     }
 
+    /// The background of the scene a panel belongs to. nil when the scene has none, its picture is missing or the
+    /// panel goes without it (`Panel.withoutBackground`).
+    static func background(of panel: Panel, in project: StoryProject, store: ProjectStore) -> CGImage? {
+        guard !panel.withoutBackground, let scene = project.scenes.first(where: { $0.id == panel.sceneID }), scene.hasBackground else { return nil }
+        return image(at: store.backgroundImageURL(project: project.id, scene: scene.id))
+    }
+
     /// The pictures of a panel's cut-outs, in the panel's order. nil where the file is missing.
     static func cutoutImages(of panel: Panel, project: UUID, store: ProjectStore) -> [CGImage?] {
         panel.cutouts.map { image(at: store.cutoutURL(project: project, cutout: $0.id)) }
     }
 
+    /// The second pictures of a panel's talking cut-outs, in the panel's order. nil where the cut-out does not talk
+    /// or the file is missing.
+    static func openImages(of panel: Panel, project: UUID, store: ProjectStore) -> [CGImage?] {
+        panel.cutouts.map { $0.talks ? image(at: store.cutoutOpenURL(project: project, cutout: $0.id)) : nil }
+    }
+
     /// The cut-outs where they are at `progress` through the panel (0 at the start, 1 at the end). A cut-out without a picture is skipped.
-    static func placed(_ cutouts: [Cutout], images: [CGImage?], at progress: Double) -> [Placed] {
+    /// `open` is for a video frame on which the mouths are open: the panel's `openImages`, each of which takes its
+    /// cut-out's usual picture's place, centered on the same point. It is painted at the cut-out's `openWidth` x
+    /// `openHeight` when both are set and at the usual picture's size otherwise. Without `open` every cut-out
+    /// shows its usual picture.
+    static func placed(_ cutouts: [Cutout], images: [CGImage?], open: [CGImage?] = [], at progress: Double) -> [Placed] {
         var placed: [Placed] = []
-        for (cutout, image) in zip(cutouts, images) {
+        for (index, (cutout, image)) in zip(cutouts, images).enumerated() {
             guard let image else { continue }
             let center = cutout.center(at: progress)
-            placed.append(Placed(image: image, x: center.x, y: center.y, width: cutout.width * cutout.scale, height: cutout.height * cutout.scale, flipped: cutout.flipped))
+            var shown = image
+            var size = (width: cutout.width, height: cutout.height)
+            if open.indices.contains(index), let second = open[index] {
+                shown = second
+                if let width = cutout.openWidth, let height = cutout.openHeight {
+                    size = (width, height)
+                }
+            }
+            placed.append(Placed(image: shown, x: center.x, y: center.y, width: size.width * cutout.scale, height: size.height * cutout.scale, flipped: cutout.flipped))
         }
         return placed
     }
@@ -716,12 +972,16 @@ enum FramePainter {
     }
 
     static func attributed(_ text: String, size: CGFloat, bold: Bool, color: CGColor) -> NSAttributedString {
+        attributed(text, font: font(size: size, bold: bold), color: color)
+    }
+
+    static func attributed(_ text: String, font: CTFont, color: CGColor) -> NSAttributedString {
         var alignment = CTTextAlignment.center
         let style = withUnsafePointer(to: &alignment) { pointer in
             CTParagraphStyleCreate([CTParagraphStyleSetting(spec: .alignment, valueSize: MemoryLayout<CTTextAlignment>.size, value: pointer)], 1)
         }
         return NSAttributedString(string: text, attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): font(size: size, bold: bold),
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
             NSAttributedString.Key(kCTParagraphStyleAttributeName as String): style
         ])

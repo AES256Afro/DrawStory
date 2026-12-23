@@ -14,6 +14,8 @@ struct QuickView: View {
             drawingColumn
         } side: {
             sidePanel
+        } footer: {
+            footer
         }
         .fullScreenCover(item: $preview) { item in
             PreviewPlayer(url: item.url)
@@ -112,8 +114,15 @@ struct QuickView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.white)
+    }
 
+    /// Kept under the other controls, in view: the way on to the next panel must not scroll away.
+    private var footer: some View {
+        VStack(spacing: 8) {
             Button("Next panel") { editor.nextPanel() }
                 .buttonStyle(FlatButtonStyle(kind: .dark, height: 64, fontSize: 17, fill: true))
             HStack(spacing: 8) {
@@ -127,9 +136,9 @@ struct QuickView: View {
                 .buttonStyle(FlatButtonStyle(kind: .accent, height: 48, fill: true))
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.white)
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 16)
     }
 
     private func playAll() {

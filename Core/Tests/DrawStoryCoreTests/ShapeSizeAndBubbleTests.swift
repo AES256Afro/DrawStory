@@ -74,6 +74,57 @@ final class ShapeSizeAndBubbleTests: XCTestCase {
         XCTAssertEqual([narrowMade.width, narrowMade.height], [1080, 1920], "a project that is already tall is exported as drawn")
     }
 
+    func testSquareCutShowsTheMiddleOfAWideProject() async throws {
+        XCTAssertTrue(VideoShape.square.size(width: 1920, height: 1080) == (1080, 1080))
+        XCTAssertTrue(VideoShape.square.size(width: 1080, height: 1920) == (1080, 1920), "a tall project is left as drawn")
+        XCTAssertTrue(VideoShape.square.size(width: 1080, height: 1080) == (1080, 1080), "and so is a square one")
+        XCTAssertTrue(VideoShape.square.size(width: 1920, height: 1081) == (1080, 1081), "the column's width is even")
+        XCTAssertEqual(VideoShape.square.label, "Square 1:1")
+
+        var project = StoryProject(title: "Wide", panels: [Panel(stillDuration: 1)])
+        XCTAssertEqual(project.shape, .asDrawn)
+        project.shape = .square
+        XCTAssertTrue(project.squareCut)
+        XCTAssertFalse(project.tallCut)
+        project = try store.save(project)
+        XCTAssertEqual(try store.load(project.id).shape, .square, "the choice is kept with the project")
+        project.shape = .tall
+        XCTAssertFalse(project.squareCut, "one cut at a time")
+        XCTAssertTrue(project.tallCut)
+        project.shape = .square
+        var both = project
+        both.tallCut = true
+        XCTAssertEqual(both.shape, .tall, "the two cuts read and set the one stored shape, so the cut set last is the shape")
+        XCTAssertFalse(both.squareCut)
+        both.squareCut = false
+        XCTAssertEqual(both.shape, .tall, "turning off a cut that is not the shape changes nothing")
+        both.shape = .asDrawn
+        XCTAssertFalse(both.tallCut || both.squareCut)
+
+        // A red block across the middle tenth of the picture and a blue one on its far left edge.
+        try writeBlocks(to: store.imageURL(project: project.id, panel: project.panels[0].id), [(0.45...0.55, red), (0.0...0.1, blue)])
+        let output = root.appendingPathComponent("square.mp4")
+        let made = try await VideoExporter(shape: .square).export(project: project, store: store, to: output)
+        XCTAssertEqual([made.width, made.height], [1080, 1080])
+        let asset = AVURLAsset(url: output)
+        let size = try await asset.loadTracks(withMediaType: .video)[0].load(.naturalSize)
+        XCTAssertEqual(size, CGSize(width: 1080, height: 1080))
+        let square = try await picture(of: asset, at: 0.5)
+        XCTAssertEqual([square.width, square.height], [1080, 1080])
+        XCTAssertTrue(isRed(square.at(x: 0.5, y: 0.5)), "the block at the picture's center is at the output's center")
+        // The block is 192 of the picture's 1920 pixels wide, which is 0.411 to 0.589 of the 1080 that are left.
+        XCTAssertTrue(isRed(square.at(x: 0.43, y: 0.5)), "the picture is cut, not squeezed: the block keeps its width in pixels")
+        XCTAssertTrue(isRed(square.at(x: 0.57, y: 0.5)))
+        XCTAssertTrue(isWhite(square.at(x: 0.38, y: 0.5)))
+        XCTAssertTrue(isWhite(square.at(x: 0.62, y: 0.5)))
+        XCTAssertFalse(square.has(isBlue, x: 0...1, y: 0...1), "the block on the picture's left edge is not in the output")
+
+        var narrow = StoryProject(title: "Narrow", width: 1080, height: 1920, panels: [Panel(stillDuration: 0.5)])
+        narrow = try store.save(narrow)
+        let narrowMade = try await VideoExporter(shape: .square).export(project: narrow, store: store, to: root.appendingPathComponent("narrow-square.mp4"))
+        XCTAssertEqual([narrowMade.width, narrowMade.height], [1080, 1920], "a tall project is exported as drawn")
+    }
+
     func testTallCutKeepsCutoutsBubblesPanCaptionAndCardsInTheColumn() async throws {
         var staged = Panel(text: "She came back to the lighthouse before the storm.", stillDuration: 1)
         staged.frames[0].photo = .picture
@@ -275,7 +326,7 @@ final class ShapeSizeAndBubbleTests: XCTestCase {
     // MARK: Bubbles
 
     func testProjectWithoutBubblesLoadsAndBubblesRoundTrip() throws {
-        XCTAssertEqual(StoryProject.currentFormat, 5)
+        XCTAssertEqual(StoryProject.currentFormat, 6)
         let id = UUID()
         let scene = UUID()
         let panel = UUID()
@@ -289,7 +340,7 @@ final class ShapeSizeAndBubbleTests: XCTestCase {
         try FileManager.default.createDirectory(at: store.directory(for: id), withIntermediateDirectories: true)
         try Data(old.utf8).write(to: store.projectFile(id))
         var project = try store.load(id)
-        XCTAssertEqual(project.formatVersion, 5)
+        XCTAssertEqual(project.formatVersion, 6)
         XCTAssertEqual(project.panels[0].motion, .zoomIn)
         XCTAssertTrue(project.panels[0].bubbles.isEmpty, "a file from before bubbles loads with none")
         XCTAssertTrue(Panel().bubbles.isEmpty)

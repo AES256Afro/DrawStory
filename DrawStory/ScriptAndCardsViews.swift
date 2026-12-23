@@ -58,6 +58,22 @@ struct ScriptView: View {
     @State private var importing = false
     @State private var working: UUID?
     @State private var workingAll = false
+    @State private var speakingAll = false
+    @State private var choosingVoice = false
+    /// The panel whose recorded voice "Speak it" would replace, while the question is up.
+    @State private var replacing: UUID?
+
+    private var voiceName: String {
+        guard let id = editor.speechVoice, let voice = TextSpeaker.voices().first(where: { $0.id == id }) else {
+            return "the iPad's usual voice"
+        }
+        return "\(voice.name), \(voice.language)"
+    }
+
+    /// Panels with a line to say and no voice yet.
+    private var unvoiced: [UUID] {
+        editor.project.panels.filter { $0.voiceDuration == nil && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map(\.id)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -66,6 +82,9 @@ struct ScriptView: View {
                     .font(.brand(20, .bold))
                     .foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
+                Button(speakingAll ? "Speaking" : "Speak the panels without a voice") { speakAll() }
+                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                    .disabled(speakingAll || editor.speakingPanel != nil || unvoiced.isEmpty)
                 Button(workingAll ? "Working" : "Turn every voice into text") { transcribeAll() }
                     .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
                     .disabled(workingAll || working != nil || !editor.project.panels.contains { $0.voiceDuration != nil })
@@ -76,6 +95,17 @@ struct ScriptView: View {
             }
             CheckBox(isOn: editor.project.showCaptions, label: "Show each panel's text as a caption in the video") {
                 editor.setShowCaptions(!editor.project.showCaptions)
+            }
+            HStack(spacing: 8) {
+                Text(verbatim: "\"Speak it\" uses: \(voiceName)")
+                    .font(.brand(13))
+                    .foregroundStyle(Theme.ink)
+                Button("Choose a voice") { choosingVoice = true }
+                    .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13))
+                    .disabled(editor.speakingPanel != nil || speakingAll)
+            }
+            .sheet(isPresented: $choosingVoice) {
+                SpeechVoiceSheet(editor: editor)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
@@ -88,7 +118,7 @@ struct ScriptView: View {
                             row(index)
                         }
                     }
-                    Text("Import takes a text file and makes a new scene with one panel for each paragraph. Turning a voice into text happens on this iPad and replaces the panel's text.")
+                    Text("Import takes a text file and makes a new scene with one panel for each paragraph. Turning a voice into text happens on this iPad and replaces the panel's text. \"Speak it\" has the iPad's own voice say a panel's text and keeps that as the panel's voice; the High and Low voice effects work on it too.")
                         .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                         .padding(.top, 8)
@@ -101,6 +131,15 @@ struct ScriptView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .text]) { result in
             readScript(result)
+        }
+        .confirmationDialog("Replace this panel's voice with the iPad's voice saying its text?", isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }), titleVisibility: .visible) {
+            Button("Replace the voice", role: .destructive) {
+                if let id = replacing, let index = editor.project.panels.firstIndex(where: { $0.id == id }) {
+                    Task { await editor.speakText(at: index) }
+                }
+                replacing = nil
+            }
+            Button("Keep it", role: .cancel) { replacing = nil }
         }
     }
 
@@ -123,6 +162,32 @@ struct ScriptView: View {
                     .disabled(working != nil || workingAll)
                     .accessibilityLabel("Turn the voice of panel \(editor.project.label(forPanelAt: index)) into text")
             }
+            if !panel.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button(editor.speakingPanel == panel.id ? "Speaking" : "Speak it") {
+                    if panel.voiceDuration != nil {
+                        replacing = panel.id
+                    } else {
+                        Task { await editor.speakText(at: index) }
+                    }
+                }
+                .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                .disabled(editor.speakingPanel != nil || speakingAll || editor.recorder.isRecording)
+                .accessibilityLabel("Have the iPad's voice say the text of panel \(editor.project.label(forPanelAt: index))")
+            }
+        }
+    }
+
+    private func speakAll() {
+        speakingAll = true
+        let ids = unvoiced
+        Task {
+            for id in ids {
+                guard let index = editor.project.panels.firstIndex(where: { $0.id == id }) else { continue }
+                // The first problem is likely the same for every panel (no voice on this iPad), so stop there.
+                // A panel that was recorded while this ran keeps its recording.
+                guard await editor.speakText(at: index, replacing: false) else { break }
+            }
+            speakingAll = false
         }
     }
 
@@ -266,5 +331,103 @@ struct CardsView: View {
                 .foregroundStyle(Theme.mute)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The iPad's speech voices, to pick the one "Speak it" uses. Each can be heard first.
+struct SpeechVoiceSheet: View {
+    var editor: EditorModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var voices: [TextSpeaker.Voice] = []
+    @State private var everyLanguage = false
+
+    /// What a voice says when it is tried: the open panel's own line when it has one.
+    private var sample: String {
+        let line = editor.currentPanel.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return line.isEmpty ? "This is how I sound." : line
+    }
+
+    private var shown: [TextSpeaker.Voice] {
+        everyLanguage ? voices : voices.filter(\.isLocal)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Choose a voice")
+                .font(.brand(22, .bold))
+                .foregroundStyle(Theme.ink)
+            Text("These are the speech voices on this iPad. \"Speak it\" uses the one that is dark here. Change it between panels to give each character a voice of its own; the takes already made stay as they are.")
+                .font(.brand(13))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    row(id: nil, name: "The iPad's usual voice", language: "")
+                    ForEach(shown) { voice in
+                        row(id: voice.id, name: voice.name, language: voice.language)
+                    }
+                    if shown.isEmpty {
+                        Text("This iPad has no speech voice in its own language. Show every language to see the others.")
+                            .font(.brand(13))
+                            .foregroundStyle(Theme.attention)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            CheckBox(isOn: everyLanguage, label: "Show the voices of every language") {
+                everyLanguage.toggle()
+            }
+            VoiceHelp()
+            Button("Done") { dismiss() }
+                .buttonStyle(FlatButtonStyle(height: 48, fill: true))
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.white)
+        .presentationDetents([.large])
+        .onAppear {
+            voices = TextSpeaker.voices()
+            // A chosen voice of another language is shown from the start, so the dark row is in view.
+            if let id = editor.speechVoice, let chosen = voices.first(where: { $0.id == id }), !chosen.isLocal {
+                everyLanguage = true
+            }
+        }
+        .onDisappear { editor.stopHearingSpeechVoice() }
+    }
+
+    private func row(id: String?, name: String, language: String) -> some View {
+        HStack(spacing: 6) {
+            Button { editor.setSpeechVoice(id) } label: {
+                HStack(spacing: 8) {
+                    Text(verbatim: name)
+                    if !language.isEmpty {
+                        Text(verbatim: language)
+                            .font(.brand(12))
+                            .opacity(0.75)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .buttonStyle(FlatButtonStyle(kind: editor.speechVoice == id ? .dark : .plain, height: 40, fontSize: 14, fill: true))
+            .accessibilityLabel(language.isEmpty ? name : "\(name), \(language)")
+            Button("Hear it") { editor.hearSpeechVoice(id, saying: sample) }
+                .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                .accessibilityLabel("Hear \(name)")
+        }
+    }
+}
+
+/// Where more speech voices come from. They are added in the iPad's settings, not in the app.
+private struct VoiceHelp: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("More voices, and better-sounding versions of these, are added in the iPad's settings: Settings, Accessibility, Read & Speak, Voices (on iPadOS 18 it is Spoken Content in place of Read & Speak). They are in this list the next time it opens.")
+                .font(.brand(12))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+            // Opened on 2026-12-22: its part "Change how spoken content sounds" names the Voices setting.
+            Link("Apple: Hear iPad speak the screen, selected text, and typing feedback", destination: URL(string: "https://support.apple.com/guide/ipad/hear-whats-on-the-screen-or-typed-ipad9a247097/ipados")!)
+                .font(.brand(12))
+        }
     }
 }

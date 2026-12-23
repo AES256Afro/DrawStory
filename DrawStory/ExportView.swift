@@ -131,6 +131,18 @@ struct ExportView: View {
         }
     }
 
+    private func saveSheet() {
+        results = []
+        exported = nil
+        do {
+            let url = try editor.exportStoryboardSheet()
+            exported = url
+            results = [ResultLine(service: "Storyboard sheet", succeeded: true, message: "Saved as \(url.lastPathComponent) in \(AppModel.filesLocation) / Exports. To keep a copy in Notes, press \"Share to another app\" below and pick Notes.", link: nil)]
+        } catch {
+            results = [ResultLine(service: "Storyboard sheet", succeeded: false, message: error.localizedDescription, link: nil)]
+        }
+    }
+
     private func megabytes(_ bytes: Int) -> String {
         String(format: "%.1f MB", Double(bytes) / 1_048_576)
     }
@@ -156,20 +168,42 @@ struct ExportView: View {
             Text("Files is always saved. A service is used only when it is ticked.")
                 .font(.brand(12))
                 .foregroundStyle(Theme.mute)
+            if editor.canCut(.tall) {
+                SectionLabel("Shape of the video").padding(.top, 8)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach(VideoShape.allCases.filter { $0 == .asDrawn || editor.canCut($0) }, id: \.self) { shape in
+                        Button { editor.setShape(shape) } label: { Text(Self.name(of: shape)).fixedSize() }
+                            .buttonStyle(FlatButtonStyle(kind: editor.videoShape == shape ? .dark : .plain, height: 40, fontSize: 13, fill: true))
+                            .accessibilityLabel(shape.label)
+                    }
+                }
+            }
+            if editor.videoShape.hasBands {
+                Text(verbatim: "The MP4 is \(editor.exportSize.width) x \(editor.exportSize.height). The whole picture sits in the middle, with a black band above it for a headline and one below it for the captions. Play all shows it. GIFs and pictures keep the picture alone.")
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+                TextField("Headline over the picture, for the whole video", text: Binding(get: { editor.project.headline }, set: { editor.setHeadline($0) }), axis: .vertical)
+                    .lineLimit(1...3)
+                    .padding(.vertical, 8)
+                    .fieldBox()
+                    .accessibilityLabel("Headline over the picture")
+            }
             SectionLabel("In the video").padding(.top, 8)
-            if editor.canCutTall {
-                CheckBox(isOn: editor.tallCut, label: "Tall cut for phones: the middle of each picture, 9:16") {
-                    editor.setTallCut(!editor.tallCut)
-                }
-                if editor.tallCut {
-                    Text(verbatim: "The MP4 is \(editor.exportSize.width) x \(editor.exportSize.height). Dashed lines on the drawing show what stays in. Play all shows the cut. GIFs and pictures keep the whole picture.")
-                        .font(.brand(12))
-                        .foregroundStyle(Theme.mute)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            if editor.videoShape.cutsPicture {
+                Text(verbatim: "The MP4 is \(editor.exportSize.width) x \(editor.exportSize.height). Dashed lines on the drawing show what stays in. Play all shows the cut. GIFs and pictures keep the whole picture.")
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             CheckBox(isOn: editor.project.showCaptions, label: "Each panel's text as a caption") {
                 editor.setShowCaptions(!editor.project.showCaptions)
+            }
+            if editor.project.showCaptions {
+                CheckBox(isOn: editor.project.wordCaptions, label: "One word at a time, in capitals, in step with the voice") {
+                    editor.setWordCaptions(!editor.project.wordCaptions)
+                }
+                .padding(.leading, 34)
             }
             CheckBox(isOn: editor.project.titleCard.enabled, label: "Title card" + (editor.project.titleCard.text.isEmpty ? "" : ": \(editor.project.titleCard.text)")) {
                 var card = editor.project.titleCard
@@ -197,9 +231,11 @@ struct ExportView: View {
                     .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
                 Button("Subtitles file") { saveSubtitles() }
                     .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                Button("Storyboard sheet (PDF)") { saveSheet() }
+                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
             }
             .disabled(running)
-            Text("Saved in \(AppModel.filesLocation) / Exports. A GIF is 480 pixels wide, 10 pictures a second, no sound, at most 30 seconds. The picture is a PNG at full size. The subtitles file (.srt) holds each panel's text with its time; YouTube takes it under Subtitles when you edit the video there.")
+            Text("Saved in \(AppModel.filesLocation) / Exports. A GIF has no sound. Up to 30 seconds it is 480 pixels wide at 10 pictures a second; up to 1:30 it is 360 pixels wide at 5 pictures a second. The picture is a PNG at full size. The subtitles file (.srt) holds each panel's text with its time; YouTube takes it under Subtitles when you edit the video there. The storyboard sheet is a PDF with every panel's picture, text and length, scene by scene: a copy to read or print, or to share to Notes.")
                 .font(.brand(12))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
@@ -260,6 +296,17 @@ struct ExportView: View {
                     Divider()
                 }
             }
+        }
+    }
+
+    /// A short name for a shape, to fit a button. The full one is read out.
+    private static func name(of shape: VideoShape) -> String {
+        switch shape {
+        case .asDrawn: return "As drawn"
+        case .tall: return "Tall, cut"
+        case .square: return "Square, cut"
+        case .tallBands: return "Tall, with bands"
+        case .squareBands: return "Square, with bands"
         }
     }
 
