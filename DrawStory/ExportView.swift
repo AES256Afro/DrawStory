@@ -636,6 +636,7 @@ struct ExportView: View {
 
         do {
             try editor.store.appendToPostLog(records, project: editor.project.id)
+            editor.touch()
         } catch {
             formMessage = "The history could not be saved: \(error.localizedDescription)"
         }

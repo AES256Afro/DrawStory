@@ -9,10 +9,15 @@ struct StartView: View {
     @Environment(AppSettings.self) private var settings
     @State private var pendingDelete: StoryProject?
     @State private var choosingFolder = false
-    /// The project to back up into the folder being chosen. nil means the folder is a backup to open.
-    @State private var backupSource: StoryProject?
-    /// True when the folder being picked is for a backup of the shared library.
-    @State private var backingUpLibrary = false
+    /// What the folder being picked in Files is for.
+    @State private var folderUse: FolderUse = .openBackup
+
+    enum FolderUse {
+        case backUp(StoryProject)
+        case backUpLibrary
+        case openBackup
+        case sync
+    }
 
     private let columns = [GridItem(.adaptive(minimum: 200, maximum: 300), spacing: 14, alignment: .top)]
 
@@ -50,12 +55,18 @@ struct StartView: View {
                             .font(.brand(12))
                             .foregroundStyle(Theme.mute)
                         if !app.projects.isEmpty {
-                            SectionLabel("Projects").padding(.top, 8)
+                            HStack(alignment: .center, spacing: 10) {
+                                SectionLabel("Projects")
+                                Spacer(minLength: 8)
+                                if app.sync.isOn {
+                                    syncLine
+                                }
+                            }
+                            .padding(.top, 8)
                             LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
                                 ForEach(app.projects) { project in
                                     ProjectCard(project: project, store: app.store, open: { app.open(project) }, backUp: {
-                                        backupSource = project
-                                        backingUpLibrary = false
+                                        folderUse = .backUp(project)
                                         choosingFolder = true
                                     }, delete: { pendingDelete = project })
                                 }
@@ -71,7 +82,7 @@ struct StartView: View {
         }
         .background(Theme.ground.ignoresSafeArea())
         .confirmationDialog(
-            "Delete \"\(pendingDelete?.title ?? "")\" with all its panels and voices? Videos already exported stay in Exports.",
+            "Delete \"\(pendingDelete?.title ?? "")\" with all its panels and voices? Videos already exported stay in Exports." + (app.sync.isOn ? " In the sync folder it is moved to Removed and kept there. Another iPad keeps its copy until it is deleted there too." : ""),
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
             titleVisibility: .visible
         ) {
@@ -83,12 +94,11 @@ struct StartView: View {
         }
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
             guard let folder = try? result.get() else { return }
-            if backingUpLibrary {
-                app.backUpLibrary(into: folder)
-            } else if let project = backupSource {
-                app.backUp(project, into: folder)
-            } else {
-                app.restoreBackup(from: folder)
+            switch folderUse {
+            case .backUp(let project): app.backUp(project, into: folder)
+            case .backUpLibrary: app.backUpLibrary(into: folder)
+            case .openBackup: app.restoreBackup(from: folder)
+            case .sync: app.sync.choose(folder)
             }
         }
     }
@@ -183,14 +193,15 @@ struct StartView: View {
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
 
+                syncSection
+
                 SectionLabel("Backups").padding(.top, 4)
                 Text("\"Back up\" on a project copies its folder to a place you pick in Files: iCloud Drive, another app's storage such as Google Drive, or a server you have added there. The copy is plain files: the drawings, pictures and sounds.")
                     .font(.brand(12))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Back up the library") {
-                    backupSource = nil
-                    backingUpLibrary = true
+                    folderUse = .backUpLibrary
                     choosingFolder = true
                 }
                 .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
@@ -199,8 +210,7 @@ struct StartView: View {
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Open a backup") {
-                    backupSource = nil
-                    backingUpLibrary = false
+                    folderUse = .openBackup
                     choosingFolder = true
                 }
                 .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
@@ -213,6 +223,108 @@ struct StartView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Color.white)
+    }
+
+    @ViewBuilder private var syncSection: some View {
+        let sync = app.sync
+        SectionLabel("Sync").padding(.top, 4)
+        if sync.isOn {
+            Text(verbatim: "Kept the same as the folder \"\(sync.folderName ?? "")\": projects and the library.")
+                .font(.brand(13, .semibold))
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            syncStatus
+            HStack(spacing: 6) {
+                Button { sync.syncNow() } label: { Text("Sync now").fixedSize() }
+                    .buttonStyle(FlatButtonStyle(kind: .dark, fontSize: 13, fill: true))
+                    .disabled(sync.isRunning)
+                Button { sync.stop() } label: { Text("Stop syncing").fixedSize() }
+                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+            }
+            Text("It runs when the app opens, after you close a project, and when you press Sync now. On another iPad, choose the same folder. Stop syncing leaves the files in the folder and on this iPad.")
+                .font(.brand(12))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            if case .failed(let reason) = sync.status {
+                Text(reason)
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.attention)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("Pick one folder and the app keeps your projects and the library the same there. A folder in iCloud Drive brings them to your other iPad. A folder of another app, such as Google Drive, or a server added in Files works too.")
+                .font(.brand(12))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Choose a sync folder") {
+                folderUse = .sync
+                choosingFolder = true
+            }
+            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+            SyncHelp()
+        }
+    }
+
+    /// The state of the sync next to the project list, where it is seen without scrolling the settings.
+    @ViewBuilder private var syncLine: some View {
+        let sync = app.sync
+        switch sync.status {
+        case .running(let step):
+            ProgressView()
+            Text(verbatim: "Syncing: \(step)")
+                .font(.brand(12))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+        case .failed:
+            Text("The last sync did not finish. The reason is under Sync in the settings.")
+                .font(.brand(12))
+                .foregroundStyle(Theme.attention)
+                .lineLimit(1)
+        case .idle, .off:
+            Text(verbatim: sync.lastRun.map { "Synced \($0.formatted(date: .omitted, time: .shortened))" } ?? "Not synced yet")
+                .font(.brand(12))
+                .foregroundStyle(Theme.mute)
+                .lineLimit(1)
+        }
+        Button { sync.syncNow() } label: { Text("Sync now").fixedSize() }
+            .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12))
+            .disabled(sync.isRunning)
+    }
+
+    @ViewBuilder private var syncStatus: some View {
+        let sync = app.sync
+        switch sync.status {
+        case .running(let step):
+            HStack(spacing: 8) {
+                ProgressView()
+                Text(step)
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        case .failed(let reason):
+            Text(verbatim: "The last sync did not finish: \(reason)")
+                .font(.brand(12))
+                .foregroundStyle(Theme.attention)
+                .fixedSize(horizontal: false, vertical: true)
+        case .idle, .off:
+            if let last = sync.lastRun {
+                Text(verbatim: "Last synced \(last.formatted(date: .abbreviated, time: .shortened)). \(sync.lastSummary ?? "")")
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Not synced yet.")
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+            }
+        }
+        ForEach(sync.warnings, id: \.self) { warning in
+            Text(warning)
+                .font(.brand(12))
+                .foregroundStyle(Theme.attention)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var diagramDrawing: some View {
@@ -344,5 +456,36 @@ private struct ProjectCard: View {
     private var detail: String {
         let count = project.panels.count
         return "\(count) \(count == 1 ? "panel" : "panels"), \(TimeText.short(project.totalDuration))"
+    }
+}
+
+/// Where each kind of sync folder is set up, with the path through the iPad's own screens and Apple's page for it.
+struct SyncHelp: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            entry(
+                "iCloud Drive has to be on: Settings, your name, iCloud, Drive, Sync this iPad",
+                "https://support.apple.com/guide/ipad/set-up-iclouddrive-ipad847732d1/ipados"
+            )
+            entry(
+                "Another app's storage has to be turned on in Files: Files, Browse, the More button, Edit, then the app's switch",
+                "https://support.apple.com/en-us/102238"
+            )
+            entry(
+                "A server has to be added in Files: Files, the More button, Connect to Server",
+                "https://support.apple.com/guide/ipad/transfer-files-ipad-a-storage-device-server-ipad8139864c/ipados"
+            )
+        }
+    }
+
+    @ViewBuilder private func entry(_ title: String, _ address: String) -> some View {
+        if let url = URL(string: address) {
+            Link(destination: url) {
+                Text(title)
+                    .font(.brand(12, .semibold))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            }
+        }
     }
 }

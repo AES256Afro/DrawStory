@@ -292,6 +292,14 @@ final class EditorModel: Identifiable {
         savedSinceLoad = false
         try? store.addSnapshot(project: project.id, frame: currentFrame.id, drawing: drawing.dataRepresentation())
         historyChanges += 1
+        // The sync goes by the project's change date, and the version was written after the last save.
+        persist()
+    }
+
+    /// Saves the project file again so its change date moves. The sync goes by that date, and the post history
+    /// changes without the project itself changing.
+    func touch() {
+        persist()
     }
 
     private func persist() {
@@ -542,6 +550,8 @@ final class EditorModel: Identifiable {
         } catch {
             message = "The trash could not be emptied: \(error.localizedDescription)"
         }
+        // The sync goes by the project's change date, and emptying the trash changes only files.
+        persist()
         refreshTrash()
     }
 

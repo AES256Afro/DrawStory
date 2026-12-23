@@ -23,6 +23,9 @@ struct DrawStoryApp: App {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 model.editor?.pause()
+            } else if model.editor == nil {
+                // Coming back to the app is when another device's changes are most likely waiting in the folder.
+                model.sync.syncIfDue()
             }
         }
     }

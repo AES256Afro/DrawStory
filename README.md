@@ -2,7 +2,7 @@
 
 iPad app for making short drawn stories: draw a panel, record a voice for it, go to the next panel, play it all, export an MP4.
 
-Version 0.6.0 has five tabs: Quick, Storyboard, Draw, Mix and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Mix and Storyboard.
+Version 0.7.0 has five tabs: Quick, Storyboard, Draw, Mix and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Mix and Storyboard.
 
 ## Screenshots
 
@@ -23,15 +23,16 @@ The sample project as the app's own GIF export wrote it (480 pixels wide, no sou
 
 ![The sample project as an animated GIF: a kid flies a kite on a hill, the wind picks up, the kite carries the kid away, and a speech bubble closes it](docs/screenshots/kite-day.gif)
 
-From the mock-ups, these are not built: a loop range, the reference picture, and mouth flap. There is no automatic sync between devices; backups are made by hand.
+From the mock-ups, these are not built: a loop range, the reference picture, and mouth flap.
 
-## What 0.6.0 does
+## What 0.7.0 does
 
 Start:
 
 - Four templates for a new project: Blank (one wide panel), Four-panel gag, 15-second short (1080 x 1920, five panels of 3 seconds), Stop motion (8 steps a second). A template sets the shape, the number of panels and the timing; all of it can be changed afterwards.
 - Settings for every project on the iPad: drawing hand (left-handed puts the controls on the left of Quick, Draw, Mix and Staging), two-finger tap to undo and three-finger tap to redo, "Only the Apple Pencil draws", a count of 3, 2, 1 before a voice recording, and noise reduction for voices.
-- Backups: "Back up" on a project copies its whole folder to a place picked in the Files app (iCloud Drive, another app's storage such as Google Drive when that app offers folders there, a server added in Files). "Open a backup" brings such a folder back as a project and never replaces one that is already there. A backup is plain files, readable without the app, and it carries the project's trash. "Back up the library" does the same for the stamps and sounds shared by all projects; opening that folder adds the stamps and sounds that are not on the iPad yet. There is no automatic sync yet.
+- Sync: pick one folder in the Files app and the app keeps the projects and the library on the iPad and in that folder the same. See [Sync](#sync).
+- Backups: "Back up" on a project copies its whole folder to a place picked in the Files app (iCloud Drive, another app's storage such as Google Drive when that app offers folders there, a server added in Files). "Open a backup" brings such a folder back as a project and never replaces one that is already there. A backup is plain files, readable without the app, and it carries the project's trash. "Back up the library" does the same for the stamps and sounds shared by all projects; opening that folder adds the stamps and sounds that are not on the iPad yet.
 
 Quick:
 
@@ -106,6 +107,44 @@ Export:
 - Other formats, saved to `Exports`: an animated GIF of the whole video or of one scene (480 pixels wide, 10 pictures a second, no sound, at most 30 seconds because the system's GIF writer keeps every picture in memory), a PNG picture of the selected panel's open frame at full size, and a subtitles file (`.srt`) with each panel's text at the time the panel shows.
 - A history of exports and posts for the project, with links to the posts.
 
+## Sync
+
+![Start screen with the sync line next to the project list and the Sync section in the settings](docs/screenshots/sync.png)
+
+"Choose a sync folder" on the Start screen takes one folder picked in the Files app. From then on the app keeps this iPad's projects and library and that folder the same. A second iPad that picks the same folder ends up with the same projects. Nothing is sent anywhere else, and no account is asked for in the app: the folder's own service (iCloud Drive, another app's storage, a server) moves the files.
+
+| Where the folder is | What has to be set up first |
+|---|---|
+| iCloud Drive | iCloud Drive on: Settings, your name, iCloud, Drive, Sync this iPad. [Set up iCloud Drive on iPad](https://support.apple.com/guide/ipad/set-up-iclouddrive-ipad847732d1/ipados) |
+| Another app's storage, such as Google Drive | The app installed and turned on in Files: Files, Browse, the More button, Edit, then the app's switch. [Use third-party cloud apps in the Files app](https://support.apple.com/en-us/102238). Whether a folder can be picked there is up to that app. |
+| A server | The server added in Files: Files, the More button, Connect to Server. [Transfer files from iPad to a storage device, a server, or the cloud](https://support.apple.com/guide/ipad/transfer-files-ipad-a-storage-device-server-ipad8139864c/ipados) |
+
+When it runs: when the app opens or comes back to the front (at most once a minute), after a project is closed, after a project is deleted, and on "Sync now". It does not run while a project is open, and a project cannot be opened while a run is going.
+
+What it does:
+
+- A project that is only on one side is copied to the other. A project that changed on one side since the last run is copied over the other side's older version. Only the files that differ are copied.
+- A project that changed on both sides since the last run is kept twice: the later version stays the project, the other becomes a separate project whose title says where it came from. Nothing is merged and nothing is thrown away.
+- Which side changed is decided by what both sides held after the last run, not by comparing the two devices' clocks.
+- A project deleted on one iPad is moved to `Removed/` in the sync folder and kept there. The other iPad keeps its copy and says so on the Start screen; changing that copy brings the project back.
+- Stamps and sounds in the library travel both ways. Removing one removes it from the folder and from the other iPad; panels that already use it keep their own copy.
+- A project saved by a newer version of the app is left alone on both sides until this iPad's app is updated.
+- A run that stops half way (no connection, the app closed) leaves every project readable on both sides: a project's `project.json` is written last, and a new project gets its name only when all of it has arrived.
+
+Checked with the iPad simulator and a second device on the Mac running the same code against one folder in On My iPad. Not checked: a folder in iCloud Drive (files that are not downloaded yet, iCloud's own conflict copies), Google Drive, a server, and two devices running at the same moment.
+
+The folder holds plain files, the same ones as on the iPad:
+
+```
+DrawStory/DrawStory sync.json          marks the folder as a sync folder
+DrawStory/Projects/<project id>/...    as on the iPad, plus manifest.json (sizes and SHA-256 of the files)
+DrawStory/Library/...
+DrawStory/removed.json                 what was removed, and when
+DrawStory/Removed/<title> <date>/      a removed project, kept
+```
+
+Not built: the app's own iCloud storage, which needs no folder to be picked. It needs the iCloud capability, which Apple only gives to an app signed with a paid developer team (see [Release through the App Store](#release-through-the-app-store)). The sync above is made so that this storage can become one more place for the same code.
+
 ## Posting setup
 
 Secrets are kept in the device keychain, not in project files.
@@ -128,7 +167,7 @@ Limits taken from each service's documentation on 2026-12-22: Discord refuses a 
 
 | Path | What |
 |---|---|
-| `Core/` | Swift package `DrawStoryCore`: project files, scenes, timing, templates, voice effect, splitting a scene take, the shared library, frame history, the trash, video export with the sound mix, pan and zoom, cut-outs, text and bubbles, the tall cut and the size limit, still pictures, GIFs, subtitles, backup folders, and the Discord, Bluesky and YouTube clients. No UI. Has the 85 tests. |
+| `Core/` | Swift package `DrawStoryCore`: project files, scenes, timing, templates, voice effect, splitting a scene take, the shared library, frame history, the trash, video export with the sound mix, pan and zoom, cut-outs, text and bubbles, the tall cut and the size limit, still pictures, GIFs, subtitles, backup folders, sync with a folder, and the Discord, Bluesky and YouTube clients. No UI. Has the 112 tests. |
 | `DrawStory/` | The SwiftUI app. |
 | `project.yml` | XcodeGen spec. `DrawStory.xcodeproj` is generated from it. |
 | `tools/make-icon.swift` | Draws the app icon and the Start screen mark. |
@@ -209,7 +248,7 @@ Open before a public release:
 - YouTube posting asks each person for their own Google client ID, and a Google app in testing only works for the test users listed in the Google Cloud console. A store release needs one client ID built into the app and whatever review Google requires for the upload permission.
 - No privacy policy page or support page exists yet.
 - The app has only been run in the iPad simulator, never on a real iPad.
-- Sync through iCloud needs the paid membership too: the iCloud capability is turned on per bundle ID ([Configuring iCloud services](https://developer.apple.com/documentation/xcode/configuring-icloud-services)).
+- The app's own iCloud storage (sync without picking a folder) needs the paid membership too: the iCloud capability is turned on per bundle ID ([Configuring iCloud services](https://developer.apple.com/documentation/xcode/configuring-icloud-services)). Sync with a folder in iCloud Drive works without it.
 
 A panel's first frame has the panel's own id.
 

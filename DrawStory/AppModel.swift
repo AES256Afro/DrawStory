@@ -6,6 +6,7 @@ import Observation
 final class AppModel {
     let store: ProjectStore
     let library: LibraryModel
+    let sync: SyncModel
     private(set) var projects: [StoryProject] = []
     private(set) var editor: EditorModel?
     var message: String?
@@ -27,10 +28,18 @@ final class AppModel {
         #endif
         store = ProjectStore(root: documents)
         library = LibraryModel(root: documents.appendingPathComponent("Library", isDirectory: true))
+        sync = SyncModel(store: store, library: library.store)
         // Both folders exist from first launch so the app shows up in Files with something in it.
         try? FileManager.default.createDirectory(at: store.projectsDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: store.exportsDirectory, withIntermediateDirectories: true)
         reload()
+        sync.onChange = { [weak self] in
+            self?.reload()
+            self?.library.reload()
+        }
+        library.onRemoveStamp = { [weak self] id in self?.sync.noteRemoved(stamp: id) }
+        library.onRemoveSound = { [weak self] id in self?.sync.noteRemoved(sound: id) }
+        sync.syncNow()
     }
 
     func reload() {
@@ -47,18 +56,27 @@ final class AppModel {
     }
 
     func open(_ project: StoryProject) {
-        editor = EditorModel(project: project, store: store)
+        // A run may be writing this very project's files. They are read when it has finished.
+        guard !sync.isRunning else {
+            message = "The sync is still running. Open the project when it has finished."
+            return
+        }
+        // The list on screen can be older than the files when a sync brought in a newer version.
+        editor = EditorModel(project: (try? store.load(project.id)) ?? project, store: store)
     }
 
     func closeEditor() {
         editor?.pause()
         editor = nil
         reload()
+        sync.syncNow()
     }
 
     func delete(_ project: StoryProject) {
         do {
             try store.delete(project.id)
+            sync.noteRemoved(project: project.id)
+            sync.syncNow()
         } catch {
             message = "The project could not be deleted: \(error.localizedDescription)"
         }

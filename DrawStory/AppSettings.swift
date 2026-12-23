@@ -59,6 +59,9 @@ final class LibraryModel {
     private(set) var index: LibraryIndex
     private(set) var stampImages: [UUID: UIImage] = [:]
     var message: String?
+    /// Told when a stamp or sound is removed here, so the sync can pass the removal on.
+    @ObservationIgnored var onRemoveStamp: ((UUID) -> Void)?
+    @ObservationIgnored var onRemoveSound: ((UUID) -> Void)?
 
     init(root: URL) {
         store = LibraryStore(root: root)
@@ -82,6 +85,19 @@ final class LibraryModel {
         try? store.removeStamp(id)
         stampImages[id] = nil
         index = store.load()
+        onRemoveStamp?(id)
+    }
+
+    /// Reads the library from disk again, after a sync changed it.
+    func reload() {
+        index = store.load()
+        let known = Set(index.stamps.map(\.id))
+        for id in stampImages.keys where !known.contains(id) {
+            stampImages[id] = nil
+        }
+        for stamp in index.stamps where stampImages[stamp.id] == nil {
+            stampImages[stamp.id] = UIImage(contentsOfFile: store.stampImageURL(stamp.id).path)
+        }
     }
 
     func stampDrawing(_ id: UUID) -> Data? {
@@ -100,6 +116,7 @@ final class LibraryModel {
     func removeSound(_ id: UUID) {
         try? store.removeSound(id)
         index = store.load()
+        onRemoveSound?(id)
     }
 
     /// Copies the whole library into a folder the person chose. Returns the name of the folder it made.
