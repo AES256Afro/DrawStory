@@ -4,7 +4,7 @@ iPad app for making short drawn stories: draw a panel, record a voice for it, go
 
 A story here is a run of shots, as in a comic. Each panel is its own picture: a wide scene, a close-up of a face, two people talking, a screen with nothing but words. Nothing has to move and nothing needs a speech bubble. A panel can be a drawing, a picture with a drawing on top, or a few frames that change. The video can be the picture alone, or a square or tall short with the picture in the middle, a headline above it and the spoken line under it one word at a time.
 
-Version 0.13.0 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
+Version 0.14.0 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
 
 ## Two samples
 
@@ -69,6 +69,14 @@ The sample project as the app's own GIF export wrote it (480 pixels wide, no sou
 
 ![The sample project as an animated GIF: a kid flies a kite on a hill, the wind picks up, the kite carries the kid away, with a yellow narration box, a thought bubble, a tilted shout and a speech bubble](docs/screenshots/kite-day.gif)
 
+## New in 0.14.0
+
+- Sync carries the library's actions and characters, as it already carried stamps and sounds: both ways, with every picture, and a removal on one iPad removes it from the folder and from the others. A character's name, voice and bubble changed on one iPad reach the others; when two iPads changed them, the set changed later is kept. The rules are under [Sync](#sync).
+- The sync folder is format 2. Version 0.13.0 and earlier refuse a folder that 0.14.0 has synced with, and change nothing in it: they would write its lists back without the actions and characters. Update the app on every iPad that shares the folder.
+- After a sync that changed the library, the lists on screen are read again. Before, a stamp or sound that another iPad had removed stayed listed until the app was started again.
+
+Not checked in 0.14.0: sync between two real iPads, a folder in iCloud Drive or Google Drive, and a build of 0.13.0 or earlier against a format 2 folder (the sync code of 0.10.0 was run against one and refused it).
+
 ## New in 0.13.0
 
 Paint. A second row of brushes paints pixels where the first row draws lines: Charcoal, Soft pastel, Oil, Paint, Airbrush and Smudge. They work on a paint layer, which is added when one is picked. "Full screen" hides the tabs and the panel strip and puts every brush, tool and setting in one column beside the page; "Back to normal" brings the rest back.
@@ -132,7 +140,7 @@ Not checked or not built in 0.13.0:
 - Paint cannot be used on a scene's background.
 - Not built: captions timed to each spoken word, several panels picked at once in Storyboard, a dark look for the controls, "Export again as last time". The iPad has no motor for a tap you can feel, so a recording's start and stop have none.
 
-## What 0.13.0 does
+## What 0.14.0 does
 
 Start:
 
@@ -285,7 +293,7 @@ What it does:
 - A project deleted on one iPad is moved to `Removed/` in the sync folder and kept there. The other iPad keeps its copy and says so on the Start screen; changing that copy brings the project back.
 - Stamps, sounds, actions and characters in the library travel both ways, each with all its files. Removing one removes it from the folder and from the other iPad; panels that already use it keep their own copy.
 - A character's name, voice and bubble can be changed after it is made. When an iPad and the folder hold different ones, the set that was changed later wins and the other side takes it over as a whole. A character that was never changed counts as earliest, and with the same time on both sides the folder's set stays. Unlike projects, this goes by the iPads' clocks. A character's pictures are never replaced by a sync.
-- Versions up to 0.13.0 sync stamps and sounds only, and would write the folder's `library.json` and `removed.json` back without the actions and characters. So the first sync by a newer version marks the folder as format 2 in `DrawStory sync.json`. From then on 0.13.0 and earlier refuse the folder with "The sync folder was made by a newer version of the app. Update the app on this device, then sync again." and change nothing in it or on their iPad. Update the app on every iPad that shares the folder. Checked by running 0.10.0's sync code against a marked folder.
+- Versions up to 0.13.0 sync stamps and sounds only, and would write the folder's `library.json` and `removed.json` back without the actions and characters. So the first sync by 0.14.0 or later marks the folder as format 2 in `DrawStory sync.json`. From then on 0.13.0 and earlier refuse the folder with "The sync folder was made by a newer version of the app. Update the app on this device, then sync again." and change nothing in it or on their iPad. Update the app on every iPad that shares the folder. Checked by running 0.10.0's sync code against a marked folder.
 - A project saved by a newer version of the app is left alone on both sides until this iPad's app is updated.
 - A run that stops half way (no connection, the app closed) leaves every project readable on both sides: a project's `project.json` is written last, and a new project gets its name only when all of it has arrived.
 
@@ -362,7 +370,7 @@ Exports/<title> <date> <time>.mp4                 also .gif, .png and .srt
 
 A panel's first frame has the panel's own id.
 
-A project file written by an older version opens in 0.13.0. Once saved by 0.13.0 it is format 11. Version 0.12.0 wrote format 10 and does not know paint layers, actions, characters, speakers, words that jump out, timed moves or a voice's bass, treble and distance. Version 0.11.0 wrote format 9 and does not know a voice's sound or its room settings. Version 0.10.0 wrote format 8 and does not know the colors picked for a project. Version 0.9.0 wrote format 7 and does not know a voice's volume or a dissolve. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
+A project file written by an older version opens in 0.14.0. Once saved by 0.13.0 or 0.14.0 it is format 11. Version 0.12.0 wrote format 10 and does not know paint layers, actions, characters, speakers, words that jump out, timed moves or a voice's bass, treble and distance. Version 0.11.0 wrote format 9 and does not know a voice's sound or its room settings. Version 0.10.0 wrote format 8 and does not know the colors picked for a project. Version 0.9.0 wrote format 7 and does not know a voice's volume or a dissolve. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
 
 ## Build and test
 
