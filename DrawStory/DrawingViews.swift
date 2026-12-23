@@ -9,22 +9,39 @@ struct DrawingToolbar: View {
     var editor: EditorModel
 
     var body: some View {
-        // One row when the screen is wide enough, two when it is not. Labels never shorten to "Pe...".
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                tools
-                Spacer(minLength: 8)
-                inks
+        VStack(alignment: .leading, spacing: 8) {
+            // The brushes get a row of their own: seven of them beside the other tools are wider than the
+            // drawing on an 11-inch iPad. Labels never shorten to "Pe...".
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { brushes(ToolKind.brushes) }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) { brushes(Array(ToolKind.brushes.prefix(4))) }
+                    HStack(spacing: 8) { brushes(Array(ToolKind.brushes.dropFirst(4))) }
+                }
             }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) { tools }
-                HStack(spacing: 8) { inks }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    tools
+                    Spacer(minLength: 8)
+                    inks
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) { tools }
+                    HStack(spacing: 8) { inks }
+                }
             }
         }
     }
 
+    private func brushes(_ kinds: [ToolKind]) -> some View {
+        ForEach(kinds, id: \.self) { kind in
+            Button { editor.toolKind = kind } label: { Text(kind.rawValue).fixedSize() }
+                .buttonStyle(FlatButtonStyle(kind: editor.toolKind == kind ? .dark : .plain))
+        }
+    }
+
     @ViewBuilder private var tools: some View {
-        ForEach(ToolKind.allCases, id: \.self) { kind in
+        ForEach(ToolKind.others, id: \.self) { kind in
             Button { editor.toolKind = kind } label: { Text(kind.rawValue).fixedSize() }
                 .buttonStyle(FlatButtonStyle(kind: editor.toolKind == kind ? .dark : .plain))
         }
@@ -46,7 +63,7 @@ struct DrawingToolbar: View {
             .buttonStyle(.plain)
             .accessibilityLabel(EditorModel.paletteNames[index])
         }
-        ForEach(EditorModel.widths.indices, id: \.self) { index in
+        ForEach(EditorModel.widthNames.indices, id: \.self) { index in
             Button { editor.widthIndex = index } label: {
                 Circle()
                     .fill(Theme.ink)
@@ -103,6 +120,20 @@ struct CanvasArea: View {
                     onCanvas: { canvas, token in editor.canvasShows(canvas, token: token) }
                 )
             }
+            .overlay {
+                if let words = editor.bubbleOverlay {
+                    // Shown so the drawing can leave room for them. They are placed and edited in Staging.
+                    Image(uiImage: words)
+                        .resizable()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay {
+                if editor.videoShape == .tall {
+                    TallGuide(share: Double(editor.exportSize.width) / Double(editor.project.width))
+                }
+            }
             .overlay(Rectangle().strokeBorder(Theme.lineStrong, lineWidth: 1))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -114,6 +145,59 @@ struct CanvasArea: View {
             .clipped()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// The buttons to the library and to Staging, in the controls of Quick and Draw.
+struct MoreScreens: View {
+    var editor: EditorModel
+    var origin: AppTab
+
+    var body: some View {
+        // Side by side only where each gets at least 180 pt: in the 292 pt column beside the drawing the labels
+        // were cut to "Stamps and hi...", so there they go one under the other.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                library.frame(minWidth: 180)
+                words.frame(minWidth: 180)
+            }
+            VStack(spacing: 8) {
+                library
+                words
+            }
+        }
+    }
+
+    private var library: some View {
+        Button("Stamps and history") { editor.openLibrary(from: origin) }
+            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+    }
+
+    private var words: some View {
+        Button("Text and bubbles") { editor.tab = .staging }
+            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+    }
+}
+
+/// Two dashed lines marking the middle column that the tall cut of the video keeps.
+struct TallGuide: View {
+    /// The column's width as a share of the picture's width.
+    var share: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let left = geo.size.width * (1 - share) / 2
+            let right = geo.size.width * (1 + share) / 2
+            Path { path in
+                path.move(to: CGPoint(x: left, y: 0))
+                path.addLine(to: CGPoint(x: left, y: geo.size.height))
+                path.move(to: CGPoint(x: right, y: 0))
+                path.addLine(to: CGPoint(x: right, y: geo.size.height))
+            }
+            .stroke(Theme.attention, style: StrokeStyle(lineWidth: 1.5, dash: [8, 6]))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -170,14 +254,30 @@ struct VoiceControls: View {
     var editor: EditorModel
     var recordHeight: CGFloat = 96
 
+    private var recordLabel: String {
+        if let count = editor.countdown {
+            return "Starting in \(count)"
+        }
+        return editor.recorder.isRecording ? "Stop  \(TimeText.short(editor.recorder.elapsed))" : "Record voice"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button {
                 Task { await editor.toggleRecording() }
             } label: {
-                Text(editor.recorder.isRecording ? "Stop  \(TimeText.short(editor.recorder.elapsed))" : "Record voice")
+                Text(recordLabel)
             }
-            .buttonStyle(FlatButtonStyle(kind: editor.recorder.isRecording ? .dark : .accent, height: recordHeight, fontSize: recordHeight > 60 ? 20 : 15, fill: true))
+            .buttonStyle(FlatButtonStyle(kind: editor.recorder.isRecording || editor.countdown != nil ? .dark : .accent, height: recordHeight, fontSize: recordHeight > 60 ? 20 : 15, fill: true))
+
+            if editor.recorder.isRecording {
+                LevelMeter(level: editor.recorder.level)
+                if editor.recorder.reducingNoise {
+                    Text("Background noise is being reduced.")
+                        .font(.brand(12))
+                        .foregroundStyle(Theme.mute)
+                }
+            }
 
             if editor.microphoneDenied {
                 MicrophoneHelp()
@@ -194,6 +294,15 @@ struct VoiceControls: View {
                     Button("Delete") { editor.deleteVoice() }
                         .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13))
                 }
+                HStack(spacing: 8) {
+                    Button("Trim silence") { editor.trimVoice() }
+                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                    if editor.canUndoTrim {
+                        Button("Undo trim") { editor.undoTrim() }
+                            .buttonStyle(FlatButtonStyle(height: 36, fontSize: 13, fill: true))
+                    }
+                }
+                .disabled(editor.recorder.isRecording)
             }
 
             SectionLabel("Voice")

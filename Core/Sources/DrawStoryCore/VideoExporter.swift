@@ -20,20 +20,121 @@ public enum ExportError: Error, LocalizedError {
     }
 }
 
+/// The shape of an exported video.
+public enum VideoShape: String, CaseIterable, Sendable {
+    /// The project's own width and height.
+    case asDrawn
+    /// 9:16, cut from the middle of each picture: the full height and the middle column. A pan or zoom moves inside
+    /// that column, and cards and captions are laid out for its width. A project that is already that narrow is
+    /// exported as drawn.
+    case tall
+
+    public var label: String {
+        switch self {
+        case .asDrawn: return "As drawn"
+        case .tall: return "Tall 9:16"
+        }
+    }
+
+    /// The video's size for a project `width` x `height`, before any size limit makes it smaller.
+    public func size(width: Int, height: Int) -> (width: Int, height: Int) {
+        switch self {
+        case .asDrawn:
+            return (width, height)
+        case .tall:
+            // H.264 keeps one color for every two by two pixels, so it needs an even width.
+            let column = max(2, 2 * Int((Double(height) * 9 / 32).rounded()))
+            return column < width ? (column, height) : (width, height)
+        }
+    }
+}
+
+/// What an export wrote.
+public struct ExportedVideo: Equatable, Sendable {
+    /// The picture's size in pixels. Smaller than the project's when a size limit asked for it.
+    public var width: Int
+    public var height: Int
+    /// The size of the file.
+    public var bytes: Int
+
+    public init(width: Int, height: Int, bytes: Int) {
+        self.width = width
+        self.height = height
+        self.bytes = bytes
+    }
+}
+
+/// Why a video could not be made to fit `VideoExporter.maxBytes`. All sizes are in bytes.
+public enum SizeLimitError: Error, LocalizedError, Equatable {
+    /// The sound fills the limit, so nothing is left for the picture. `sound` is 0 for a video without sound.
+    case noRoomForPicture(limit: Int, sound: Int)
+    /// Every try came out over the limit. `smallest` is the smallest file that was made and `width` x `height` its picture.
+    /// Nothing says a smaller one is impossible, only that the encoder did not make one.
+    case cannotFit(limit: Int, smallest: Int, width: Int, height: Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .noRoomForPicture(let limit, 0):
+            return "A limit of \(SizeLimitError.text(limit)) leaves no room for a video. Set a higher limit."
+        case .noRoomForPicture(let limit, let sound):
+            return "The sound alone takes \(SizeLimitError.text(sound)), which leaves no room for the picture under a limit of \(SizeLimitError.text(limit)). Set a higher limit or make the video shorter."
+        case .cannotFit(let limit, let smallest, let width, let height):
+            return "The video came out at \(SizeLimitError.text(smallest)) at its smallest (\(width) x \(height)), which is over the limit of \(SizeLimitError.text(limit)). Set a higher limit or make the video shorter."
+        }
+    }
+
+    /// 640 -> "640 bytes", 143_200 -> "143.2 KB", 10_485_760 -> "10.49 MB".
+    static func text(_ bytes: Int) -> String {
+        if bytes < 1_000 { return "\(bytes) bytes" }
+        if bytes < 1_000_000 { return String(format: "%.1f KB", Double(bytes) / 1_000) }
+        return String(format: "%.2f MB", Double(bytes) / 1_000_000)
+    }
+}
+
 /// Turns a project into an H.264 MP4. The title card comes first when it is on. Then each panel shows for its length:
-/// one drawing held, or its frames played and repeated, with any pan, zoom and sliding cut-outs. Voices and sound
-/// effects start with their panels, music runs under everything, and the end card comes last.
+/// one drawing held, or its frames played and repeated, with any pan, zoom, sliding cut-outs and bubbles. Voices and
+/// sound effects start with their panels, music runs under everything, and the end card comes last.
+///
+/// The sound is mixed into a file of its own first. The picture is then encoded once and the two are joined as they
+/// are, so the picture's bitrate is the one asked for here.
 public struct VideoExporter: Sendable {
     /// Output frame rate. Services expect a normal rate even when the drawings change far less often.
     public var framesPerSecond: Int32
+    /// The project's own shape, or a tall cut from the middle of a wide project.
+    public var shape: VideoShape
+    /// The most bytes the finished file may have, or nil for no limit. To fit, the picture gets a lower bitrate and,
+    /// when that is not enough for its size, fewer pixels in the same shape. The sound is never changed.
+    public var maxBytes: Int?
     /// How much of its own volume the music keeps while a voice plays.
     public static let duckedShare = 0.3
 
-    public init(framesPerSecond: Int32 = 30) {
+    /// The picture's bitrate when no limit asks for less.
+    static let fullBitrate = 6_000_000
+    /// The part of a size limit kept free for the MP4's own tables, which come on top of the picture and the sound.
+    static let containerShare = 0.04
+    /// The sizes tried under a size limit, as parts of the full width and height, largest first.
+    static let sizeSteps: [Double] = [1, 0.75, 2.0 / 3.0, 0.5, 1.0 / 3.0, 0.25]
+    /// The fewest bits a second each pixel must get before a smaller size is used. Measured with one key frame a
+    /// second: asked for less than about 2, the encoder does not hold the bitrate. Line drawings that hold still
+    /// came out 20 to 70 percent over what was asked.
+    static let bitsPerPixel = 2.0
+    /// How many times the picture is encoded at most before giving up on a size limit.
+    static let tries = 3
+    /// A picture that takes more than this many times its room makes the next try one size smaller as well. Smaller
+    /// misses were mended by asking for a lower bitrate. Larger ones were measured where asking for less no longer
+    /// made the file smaller at that size.
+    static let farOver = 1.15
+
+    public init(framesPerSecond: Int32 = 30, shape: VideoShape = .asDrawn, maxBytes: Int? = nil) {
         self.framesPerSecond = framesPerSecond
+        self.shape = shape
+        self.maxBytes = maxBytes
     }
 
-    public func export(project: StoryProject, store: ProjectStore, to output: URL, progress: (@Sendable (Double) -> Void)? = nil) async throws {
+    /// Writes the video to `output`, replacing a file already there, and returns its size. When the export fails,
+    /// nothing is written and a file already at `output` stays as it was.
+    @discardableResult
+    public func export(project: StoryProject, store: ProjectStore, to output: URL, progress: (@Sendable (Double) -> Void)? = nil) async throws -> ExportedVideo {
         let timeline = project.timeline
         guard !timeline.isEmpty else { throw ExportError.noPanels }
 
@@ -41,9 +142,6 @@ public struct VideoExporter: Sendable {
         let work = fm.temporaryDirectory.appendingPathComponent("drawstory-export-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: work) }
-
-        let silent = work.appendingPathComponent("video.mp4")
-        try await writeFrames(project: project, store: store, timeline: timeline, to: silent, progress: progress)
 
         let total = project.totalDuration
         var voices: [AudioClip] = []
@@ -78,28 +176,118 @@ public struct VideoExporter: Sendable {
             }
         }
 
-        try fm.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? fm.removeItem(at: output)
-        if voices.isEmpty && effects.isEmpty && music == nil {
-            try fm.moveItem(at: silent, to: output)
-        } else {
-            try await mux(video: silent, voices: voices, effects: effects, music: music, total: total, to: output)
+        // The sound comes first: under a size limit its size decides how many bytes the picture may take.
+        var sound: URL?
+        if !(voices.isEmpty && effects.isEmpty && music == nil) {
+            let mixed = work.appendingPathComponent("sound.m4a")
+            if try await renderSound(voices: voices, effects: effects, music: music, total: total, to: mixed) {
+                sound = mixed
+            }
         }
-        progress?(1)
+        let soundBytes = sound.map(VideoExporter.bytes(of:)) ?? 0
+
+        let full = shape.size(width: project.width, height: project.height)
+        var plan = Plan(step: 0, bitrate: VideoExporter.fullBitrate)
+        var room = 0.0
+        if let maxBytes {
+            room = Double(maxBytes) * (1 - VideoExporter.containerShare) - Double(soundBytes)
+            guard room > 0 else { throw SizeLimitError.noRoomForPicture(limit: maxBytes, sound: soundBytes) }
+            plan = VideoExporter.plan(bitrate: room * 8 / max(total, 0.001), size: full, from: 0)
+        }
+
+        let silent = work.appendingPathComponent("video.mp4")
+        let joined = work.appendingPathComponent("joined.mp4")
+        var smallest: ExportedVideo?
+        for attempt in 1...VideoExporter.tries {
+            let pixels = VideoExporter.scaled(full, by: VideoExporter.sizeSteps[plan.step])
+            let layout = FramePainter.Layout(width: full.width, height: full.height, pictureWidth: project.width, pixelWidth: pixels.width, pixelHeight: pixels.height)
+            // The first try moves the bar to 0.9 as an export without a limit does. A later try cannot take it back,
+            // so each one moves it half of what is left.
+            let reached = attempt == 1 ? 0 : 1 - 0.1 * pow(0.5, Double(attempt - 2))
+            let goal = attempt == 1 ? 0.9 : 1 - 0.1 * pow(0.5, Double(attempt - 1))
+            try await writeFrames(project: project, store: store, timeline: timeline, layout: layout, bitrate: plan.bitrate, to: silent) { done in
+                progress?(reached + (goal - reached) * done)
+            }
+            var finished = silent
+            if let sound {
+                try await join(video: silent, sound: sound, to: joined)
+                finished = joined
+            }
+            let made = ExportedVideo(width: pixels.width, height: pixels.height, bytes: VideoExporter.bytes(of: finished))
+            guard let maxBytes, made.bytes > maxBytes else {
+                try fm.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? fm.removeItem(at: output)
+                try fm.moveItem(at: finished, to: output)
+                progress?(1)
+                return made
+            }
+            if made.bytes < smallest?.bytes ?? .max {
+                smallest = made
+            }
+            // The encoder went over what it was asked for. The next try asks for less by the same share and a tenth
+            // more, and for at least 15 percent less, so it lands under the limit and not on it.
+            let picture = Double(max(1, made.bytes - soundBytes))
+            var next = VideoExporter.plan(bitrate: Double(plan.bitrate) * min(0.85, room / picture * 0.9), size: full, from: plan.step)
+            if picture > room * VideoExporter.farOver, next.step == plan.step, plan.step < VideoExporter.sizeSteps.count - 1 {
+                next.step += 1
+            }
+            plan = next
+            try? fm.removeItem(at: silent)
+            try? fm.removeItem(at: joined)
+        }
+        let best = smallest ?? ExportedVideo(width: full.width, height: full.height, bytes: 0)
+        throw SizeLimitError.cannotFit(limit: maxBytes ?? 0, smallest: best.bytes, width: best.width, height: best.height)
+    }
+
+    // MARK: Size limit
+
+    /// One way to encode the picture: which of `sizeSteps` and how many bits a second.
+    private struct Plan {
+        var step: Int
+        var bitrate: Int
+    }
+
+    /// The plan for a picture that may use `bitrate` bits a second: the largest size, from step `from` down, at which
+    /// every pixel still gets `bitsPerPixel`. When no size does, the smallest one is tried anyway: a simple picture
+    /// can still fit, and the finished file is checked either way.
+    private static func plan(bitrate: Double, size: (width: Int, height: Int), from: Int) -> Plan {
+        if bitrate >= Double(fullBitrate) {
+            return Plan(step: from, bitrate: fullBitrate)
+        }
+        let asked = max(1, Int(bitrate))
+        for step in from..<sizeSteps.count {
+            let pixels = scaled(size, by: sizeSteps[step])
+            if bitrate >= bitsPerPixel * Double(pixels.width * pixels.height) {
+                return Plan(step: step, bitrate: asked)
+            }
+        }
+        return Plan(step: sizeSteps.count - 1, bitrate: asked)
+    }
+
+    /// `size` made smaller by `step` in both directions, which keeps its shape, with both sides even.
+    static func scaled(_ size: (width: Int, height: Int), by step: Double) -> (width: Int, height: Int) {
+        guard step < 1 else { return size }
+        return (max(2, 2 * Int((Double(size.width) * step / 2).rounded())), max(2, 2 * Int((Double(size.height) * step / 2).rounded())))
+    }
+
+    private static func bytes(of url: URL) -> Int {
+        // Asked of the file system each time: a URL keeps the size it read first, and a second try reuses the path.
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? 0
     }
 
     // MARK: Video
 
-    private func writeFrames(project: StoryProject, store: ProjectStore, timeline: [TimelineEntry], to url: URL, progress: (@Sendable (Double) -> Void)?) async throws {
-        let width = project.width
-        let height = project.height
+    /// Encodes the picture without sound. `progress` goes from 0 to 1.
+    private func writeFrames(project: StoryProject, store: ProjectStore, timeline: [TimelineEntry], layout: FramePainter.Layout, bitrate: Int, to url: URL, progress: (Double) -> Void) async throws {
+        let width = layout.pixelWidth
+        let height = layout.pixelHeight
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: 6_000_000,
+                AVVideoAverageBitRateKey: bitrate,
                 AVVideoMaxKeyFrameIntervalKey: Int(framesPerSecond)
             ]
         ]
@@ -132,7 +320,7 @@ public struct VideoExporter: Sendable {
         }
 
         if project.titleCard.enabled {
-            let card = try FramePainter.card(project.titleCard, width: width, height: height)
+            let card = try FramePainter.card(project.titleCard, layout: layout)
             let end = Int64((project.leadIn * rate).rounded())
             while frame < end {
                 try await append(card)
@@ -162,17 +350,17 @@ public struct VideoExporter: Sendable {
                 if buffer == nil || moving {
                     let done = entry.duration > 0 ? min(max(time / entry.duration, 0), 1) : 0
                     let placed = FramePainter.placed(panel.cutouts, images: cutoutImages, at: done)
-                    buffer = try FramePainter.frame(drawing: drawing, photo: photo, cutouts: placed, visible: panel.motion.visibleRect(at: done), caption: caption, width: width, height: height)
+                    buffer = try FramePainter.frame(drawing: drawing, photo: photo, cutouts: placed, bubbles: panel.bubbles, visible: panel.motion.visibleRect(at: done), caption: caption, layout: layout)
                 }
                 if let buffer {
                     try await append(buffer)
                 }
             }
-            progress?(min(0.9, (entry.start + entry.duration) / total * 0.9))
+            progress(min(1, (entry.start + entry.duration) / total))
         }
 
         if project.endCard.enabled {
-            let card = try FramePainter.card(project.endCard, width: width, height: height)
+            let card = try FramePainter.card(project.endCard, layout: layout)
             let end = Int64((total * rate).rounded())
             while frame < end {
                 try await append(card)
@@ -200,17 +388,12 @@ public struct VideoExporter: Sendable {
         CMTime(seconds: seconds, preferredTimescale: 600)
     }
 
-    private func mux(video: URL, voices: [AudioClip], effects: [AudioClip], music: AudioClip?, total: Double, to output: URL) async throws {
+    /// Mixes the voices, the effects and the music into one AAC file. Returns false, and writes nothing, when none
+    /// of them holds any sound.
+    private func renderSound(voices: [AudioClip], effects: [AudioClip], music: AudioClip?, total: Double, to output: URL) async throws -> Bool {
         let composition = AVMutableComposition()
-        let videoAsset = AVURLAsset(url: video)
-        let videoDuration = try await videoAsset.load(.duration)
-        guard let sourceVideo = try await videoAsset.loadTracks(withMediaType: .video).first,
-              let videoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-            throw ExportError.exportFailed("no video track")
-        }
-        try videoTrack.insertTimeRange(CMTimeRange(start: .zero, duration: videoDuration), of: sourceVideo, at: .zero)
-
         var parameters: [AVMutableAudioMixInputParameters] = []
+        var placed = false
 
         /// Puts a clip on a track and returns the stretch of the video it covers.
         func insert(_ clip: AudioClip, into track: AVMutableCompositionTrack, at start: Double? = nil, limit: Double? = nil) async throws -> ClosedRange<Double>? {
@@ -220,6 +403,7 @@ public struct VideoExporter: Sendable {
             guard length > 0.01 else { return nil }
             let begin = start ?? clip.start
             try track.insertTimeRange(CMTimeRange(start: .zero, duration: VideoExporter.time(length)), of: source, at: VideoExporter.time(begin))
+            placed = true
             return begin...(begin + length)
         }
 
@@ -269,15 +453,46 @@ public struct VideoExporter: Sendable {
             parameters.append(mix)
         }
 
-        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
-            throw ExportError.exportFailed("no export session")
+        guard placed else { return false }
+        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetAppleM4A) else {
+            throw ExportError.exportFailed("no export session for the sound")
         }
-        session.shouldOptimizeForNetworkUse = true
         if !parameters.isEmpty {
             let mix = AVMutableAudioMix()
             mix.inputParameters = parameters
             session.audioMix = mix
         }
+        do {
+            try await session.export(to: output, as: .m4a)
+        } catch {
+            throw ExportError.exportFailed(error.localizedDescription)
+        }
+        return true
+    }
+
+    /// Puts the encoded picture and the mixed sound into one MP4. Both are copied as they are: encoding the picture
+    /// a second time would lose quality and give a file size nobody chose.
+    private func join(video: URL, sound: URL, to output: URL) async throws {
+        let composition = AVMutableComposition()
+        let videoAsset = AVURLAsset(url: video)
+        let videoDuration = try await videoAsset.load(.duration)
+        guard let sourceVideo = try await videoAsset.loadTracks(withMediaType: .video).first,
+              let videoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            throw ExportError.exportFailed("no video track")
+        }
+        try videoTrack.insertTimeRange(CMTimeRange(start: .zero, duration: videoDuration), of: sourceVideo, at: .zero)
+
+        let soundAsset = AVURLAsset(url: sound)
+        guard let sourceSound = try await soundAsset.loadTracks(withMediaType: .audio).first,
+              let soundTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            throw ExportError.exportFailed("no sound track")
+        }
+        try soundTrack.insertTimeRange(CMTimeRange(start: .zero, duration: try await soundAsset.load(.duration)), of: sourceSound, at: .zero)
+
+        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
+            throw ExportError.exportFailed("no export session")
+        }
+        session.shouldOptimizeForNetworkUse = true
         do {
             try await session.export(to: output, as: .mp4)
         } catch {
@@ -286,10 +501,41 @@ public struct VideoExporter: Sendable {
     }
 }
 
-/// Paints one video frame into a pixel buffer: the page, an optional photo, the drawing, cut-outs, an optional caption.
+/// Paints one video frame into a pixel buffer: the page, an optional photo, the drawing, cut-outs, bubbles, an optional caption.
 enum FramePainter {
     static let ink = CGColor(red: 0x1B / 255, green: 0x1F / 255, blue: 0x24 / 255, alpha: 1)
     static let white = CGColor(red: 1, green: 1, blue: 1, alpha: 1)
+
+    /// The sizes a frame is painted for.
+    struct Layout: Equatable {
+        /// The frame that everything is laid out in, in the project's units.
+        var width: Int
+        var height: Int
+        /// The whole picture's width in the same units. Wider than the frame for a tall cut, which shows the
+        /// picture's middle column.
+        var pictureWidth: Int
+        /// The pixels that are painted. Fewer than the frame's units when a size limit makes the video smaller.
+        var pixelWidth: Int
+        var pixelHeight: Int
+
+        /// The whole picture at its own size.
+        init(width: Int, height: Int) {
+            self.init(width: width, height: height, pictureWidth: width, pixelWidth: width, pixelHeight: height)
+        }
+
+        init(width: Int, height: Int, pictureWidth: Int, pixelWidth: Int, pixelHeight: Int) {
+            self.width = width
+            self.height = height
+            self.pictureWidth = pictureWidth
+            self.pixelWidth = pixelWidth
+            self.pixelHeight = pixelHeight
+        }
+
+        /// Where the whole picture lies in the frame: centered, so a narrower frame cuts the same from both sides.
+        func picture(in full: CGRect) -> CGRect {
+            CGRect(x: full.midX - CGFloat(pictureWidth) / 2, y: full.minY, width: CGFloat(pictureWidth), height: full.height)
+        }
+    }
 
     /// A cut-out ready to paint: its picture, its center as fractions from the top left, and its size in canvas units.
     struct Placed {
@@ -301,11 +547,14 @@ enum FramePainter {
         var flipped: Bool
     }
 
-    /// A white frame with the photo filling it, the drawing on top scaled to fit, the cut-outs over that, and the caption
-    /// over the bottom. `visible` is the part of the picture that fills the screen (a unit rectangle from the top left);
-    /// the caption is not moved by it. Missing pictures are skipped, so a panel nobody drew on comes out blank.
-    static func frame(drawing: CGImage?, photo: CGImage?, cutouts: [Placed] = [], visible: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), caption: String, width: Int, height: Int) throws -> CVPixelBuffer {
-        try paint(width: width, height: height) { context, full in
+    /// A white frame with the photo filling the picture, the drawing on top scaled to fit, the cut-outs over that, then
+    /// the bubbles, and the caption over the bottom. `visible` is the part of the frame that fills the screen (a unit
+    /// rectangle from the top left); the caption is not moved by it. In a tall cut the frame is the picture's middle
+    /// column, so a pan or zoom moves inside that column, and the caption is laid out for the column's width.
+    /// Missing pictures are skipped, so a panel nobody drew on comes out blank.
+    static func frame(drawing: CGImage?, photo: CGImage?, cutouts: [Placed] = [], bubbles: [Bubble] = [], visible: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), caption: String, layout: Layout) throws -> CVPixelBuffer {
+        try paint(layout) { context, full in
+            let picture = layout.picture(in: full)
             context.saveGState()
             if visible.width > 0, visible.width < 1 || visible.minX != 0 || visible.minY != 0 {
                 // Scale the picture up and shift it so the visible part covers the frame. Core Graphics counts y from the bottom.
@@ -314,20 +563,20 @@ enum FramePainter {
                 context.scaleBy(x: scale, y: scale)
             }
             if let photo {
-                // Fill the frame and crop what does not fit, so a photo never leaves empty bars.
-                let scale = max(full.width / CGFloat(photo.width), full.height / CGFloat(photo.height))
+                // Fill the picture and crop what does not fit, so a photo never leaves empty bars.
+                let scale = max(picture.width / CGFloat(photo.width), picture.height / CGFloat(photo.height))
                 let size = CGSize(width: CGFloat(photo.width) * scale, height: CGFloat(photo.height) * scale)
-                context.draw(photo, in: CGRect(x: (full.width - size.width) / 2, y: (full.height - size.height) / 2, width: size.width, height: size.height))
+                context.draw(photo, in: CGRect(x: picture.midX - size.width / 2, y: picture.midY - size.height / 2, width: size.width, height: size.height))
             }
             if let drawing {
-                let scale = min(full.width / CGFloat(drawing.width), full.height / CGFloat(drawing.height))
+                let scale = min(picture.width / CGFloat(drawing.width), picture.height / CGFloat(drawing.height))
                 let size = CGSize(width: CGFloat(drawing.width) * scale, height: CGFloat(drawing.height) * scale)
-                context.draw(drawing, in: CGRect(x: (full.width - size.width) / 2, y: (full.height - size.height) / 2, width: size.width, height: size.height))
+                context.draw(drawing, in: CGRect(x: picture.midX - size.width / 2, y: picture.midY - size.height / 2, width: size.width, height: size.height))
             }
             for cutout in cutouts {
                 let rect = CGRect(
-                    x: cutout.x * full.width - cutout.width / 2,
-                    y: (1 - cutout.y) * full.height - cutout.height / 2,
+                    x: picture.minX + cutout.x * picture.width - cutout.width / 2,
+                    y: picture.minY + (1 - cutout.y) * picture.height - cutout.height / 2,
                     width: cutout.width,
                     height: cutout.height
                 )
@@ -342,6 +591,7 @@ enum FramePainter {
                     context.draw(cutout.image, in: rect)
                 }
             }
+            BubbleLayout.draw(bubbles, in: picture, context: context)
             context.restoreGState()
             if !caption.isEmpty {
                 let text = attributed(caption, size: full.height * 0.045, bold: true, color: white)
@@ -361,8 +611,8 @@ enum FramePainter {
     }
 
     /// A white frame with the card's text in the middle.
-    static func card(_ card: TextCard, width: Int, height: Int) throws -> CVPixelBuffer {
-        try paint(width: width, height: height) { context, full in
+    static func card(_ card: TextCard, layout: Layout) throws -> CVPixelBuffer {
+        try paint(layout) { context, full in
             let title = attributed(card.text, size: full.height * 0.09, bold: true, color: ink)
             let second = attributed(card.secondLine, size: full.height * 0.04, bold: false, color: ink)
             let room = full.width * 0.84
@@ -379,7 +629,9 @@ enum FramePainter {
         }
     }
 
-    private static func paint(width: Int, height: Int, _ body: (CGContext, CGRect) -> Void) throws -> CVPixelBuffer {
+    private static func paint(_ layout: Layout, _ body: (CGContext, CGRect) -> Void) throws -> CVPixelBuffer {
+        let width = layout.pixelWidth
+        let height = layout.pixelHeight
         var created: CVPixelBuffer?
         let attributes: [CFString: Any] = [
             kCVPixelBufferCGImageCompatibilityKey: true,
@@ -401,11 +653,15 @@ enum FramePainter {
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) else { throw ExportError.cannotCreateFrame }
 
-        let full = CGRect(x: 0, y: 0, width: width, height: height)
         context.setFillColor(white)
-        context.fill(full)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         context.interpolationQuality = .high
-        body(context, full)
+        // Everything is laid out in the frame's own units and scaled as it is painted, so a smaller video shows
+        // the same picture with the same line breaks.
+        if layout.pixelWidth != layout.width || layout.pixelHeight != layout.height {
+            context.scaleBy(x: CGFloat(layout.pixelWidth) / CGFloat(layout.width), y: CGFloat(layout.pixelHeight) / CGFloat(layout.height))
+        }
+        body(context, CGRect(x: 0, y: 0, width: layout.width, height: layout.height))
         return buffer
     }
 
@@ -455,26 +711,29 @@ enum FramePainter {
 
     // MARK: Text
 
-    private static func attributed(_ text: String, size: CGFloat, bold: Bool, color: CGColor) -> NSAttributedString {
-        let font = CTFontCreateUIFontForLanguage(bold ? .emphasizedSystem : .system, size, nil) ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
+    static func font(size: CGFloat, bold: Bool) -> CTFont {
+        CTFontCreateUIFontForLanguage(bold ? .emphasizedSystem : .system, size, nil) ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
+    }
+
+    static func attributed(_ text: String, size: CGFloat, bold: Bool, color: CGColor) -> NSAttributedString {
         var alignment = CTTextAlignment.center
         let style = withUnsafePointer(to: &alignment) { pointer in
             CTParagraphStyleCreate([CTParagraphStyleSetting(spec: .alignment, valueSize: MemoryLayout<CTTextAlignment>.size, value: pointer)], 1)
         }
         return NSAttributedString(string: text, attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTFontAttributeName as String): font(size: size, bold: bold),
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
             NSAttributedString.Key(kCTParagraphStyleAttributeName as String): style
         ])
     }
 
-    private static func size(of text: NSAttributedString, width: CGFloat) -> CGSize {
+    static func size(of text: NSAttributedString, width: CGFloat) -> CGSize {
         let setter = CTFramesetterCreateWithAttributedString(text)
         let fitted = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(location: 0, length: 0), nil, CGSize(width: width, height: .greatestFiniteMagnitude), nil)
         return CGSize(width: fitted.width.rounded(.up), height: fitted.height.rounded(.up))
     }
 
-    private static func draw(_ text: NSAttributedString, in rect: CGRect, context: CGContext) {
+    static func draw(_ text: NSAttributedString, in rect: CGRect, context: CGContext) {
         let setter = CTFramesetterCreateWithAttributedString(text)
         let frame = CTFramesetterCreateFrame(setter, CFRange(location: 0, length: 0), CGPath(rect: rect, transform: nil), nil)
         context.textMatrix = .identity

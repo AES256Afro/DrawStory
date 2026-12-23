@@ -21,7 +21,7 @@ struct DrawView: View {
         .fullScreenCover(item: $preview) { item in
             PreviewPlayer(url: item.url)
         }
-        .confirmationDialog(editor.currentPanel.frames.count > 1 ? "Delete this frame and its drawing?" : "Empty this frame? Its drawing and picture are removed.", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog(editor.currentPanel.frames.count > 1 ? "Delete this frame? It goes to the trash for 30 days." : "Empty this frame? Its drawing and picture go to the trash for 30 days.", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(editor.currentPanel.frames.count > 1 ? "Delete frame" : "Empty frame", role: .destructive) { editor.deleteFrame() }
             Button("Keep it", role: .cancel) {}
         }
@@ -115,8 +115,7 @@ struct DrawView: View {
             Button(frame.photo == nil ? "Add a photo or picture" : "Add another as the next frame") { pictureShown = true }
                 .buttonStyle(FlatButtonStyle(fill: true))
 
-            Button("Stamps and history") { editor.openLibrary(from: .draw) }
-            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+            MoreScreens(editor: editor, origin: .draw)
 
             VoiceControls(editor: editor, recordHeight: 52)
 

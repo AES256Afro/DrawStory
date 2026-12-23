@@ -104,8 +104,7 @@ struct QuickView: View {
                 Button("Delete panel") { confirmDelete = true }
                     .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
             }
-            Button("Stamps and history") { editor.openLibrary(from: .quick) }
-            .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+            MoreScreens(editor: editor, origin: .quick)
             if editor.currentPanel.frames.count > 1 {
                 Text("This panel is an animation of \(editor.currentPanel.frames.count) frames. Quick shows frame \(editor.selectedFrame + 1); the Draw tab has them all.")
                     .font(.brand(13))

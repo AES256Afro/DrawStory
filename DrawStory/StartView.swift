@@ -11,6 +11,8 @@ struct StartView: View {
     @State private var choosingFolder = false
     /// The project to back up into the folder being chosen. nil means the folder is a backup to open.
     @State private var backupSource: StoryProject?
+    /// True when the folder being picked is for a backup of the shared library.
+    @State private var backingUpLibrary = false
 
     private let columns = [GridItem(.adaptive(minimum: 200, maximum: 300), spacing: 14, alignment: .top)]
 
@@ -53,6 +55,7 @@ struct StartView: View {
                                 ForEach(app.projects) { project in
                                     ProjectCard(project: project, store: app.store, open: { app.open(project) }, backUp: {
                                         backupSource = project
+                                        backingUpLibrary = false
                                         choosingFolder = true
                                     }, delete: { pendingDelete = project })
                                 }
@@ -80,7 +83,9 @@ struct StartView: View {
         }
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
             guard let folder = try? result.get() else { return }
-            if let project = backupSource {
+            if backingUpLibrary {
+                app.backUpLibrary(into: folder)
+            } else if let project = backupSource {
                 app.backUp(project, into: folder)
             } else {
                 app.restoreBackup(from: folder)
@@ -160,6 +165,18 @@ struct StartView: View {
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
 
+                SectionLabel("Recording").padding(.top, 4)
+                CheckBox(isOn: settings.countIn, label: "Count 3, 2, 1 before a voice recording") {
+                    settings.setCountIn(!settings.countIn)
+                }
+                CheckBox(isOn: settings.reduceNoise, label: "Reduce background noise in voices") {
+                    settings.setReduceNoise(!settings.reduceNoise)
+                }
+                Text("Uses the iPad's own voice processing: it takes out steady noise such as a fan, and echo. Sound effects in Mix are always recorded as they are.")
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 SectionLabel("Files").padding(.top, 4)
                 Text("Projects and exported videos are in the Files app under \(AppModel.filesLocation).")
                     .font(.brand(12))
@@ -171,12 +188,23 @@ struct StartView: View {
                     .font(.brand(12))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Open a backup") {
+                Button("Back up the library") {
                     backupSource = nil
+                    backingUpLibrary = true
                     choosingFolder = true
                 }
                 .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
-                Text("Pick the backup's folder. It is added to the projects; nothing here is replaced.")
+                Text(verbatim: "The library is the stamps and sounds shared by all projects: \(app.library.index.stamps.count) \(app.library.index.stamps.count == 1 ? "stamp" : "stamps") and \(app.library.index.sounds.count) \(app.library.index.sounds.count == 1 ? "sound" : "sounds") now. A project backup already holds the stamps and sounds that project uses.")
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Open a backup") {
+                    backupSource = nil
+                    backingUpLibrary = false
+                    choosingFolder = true
+                }
+                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                Text("Pick the backup's folder. A project backup is added to the projects, a library backup adds its stamps and sounds; nothing here is replaced.")
                     .font(.brand(12))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)

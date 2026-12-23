@@ -42,6 +42,9 @@ public struct LibraryIndex: Codable, Equatable, Sendable {
 ///     stamps/<id>.drawing   PencilKit data, to place the strokes on a frame
 ///     stamps/<id>.png       the stamp cropped to its strokes, for lists and cut-outs
 ///     sounds/<id>.m4a
+///
+/// A project backup does not hold the library. It has its own backup: `writeBackup(into:date:)` and
+/// `mergeBackup(from:)` in Backup.swift.
 public struct LibraryStore: Sendable {
     public let root: URL
 
@@ -69,7 +72,7 @@ public struct LibraryStore: Sendable {
         return index
     }
 
-    private func save(_ index: LibraryIndex) throws {
+    func save(_ index: LibraryIndex) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

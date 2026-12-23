@@ -2,7 +2,7 @@
 
 iPad app for making short drawn stories: draw a panel, record a voice for it, go to the next panel, play it all, export an MP4.
 
-Version 0.5.0 has five tabs: Quick, Storyboard, Draw, Mix and Export. Script, the title and end cards and Staging open from Storyboard. The library opens from Quick, Draw and Mix.
+Version 0.6.0 has five tabs: Quick, Storyboard, Draw, Mix and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Mix and Storyboard.
 
 ## Screenshots
 
@@ -10,37 +10,44 @@ Taken in the iPad Pro 11-inch simulator with a four-panel sample project. The sa
 
 | | |
 |---|---|
-| ![Start screen with four templates, the project list and settings](docs/screenshots/start.png)<br>Start: templates, projects, settings, backups | ![Quick screen with a drawing, the panel strip and the Record voice button](docs/screenshots/quick.png)<br>Quick: draw a panel, record its voice, next panel |
-| ![Storyboard screen with four panel cards and their text](docs/screenshots/storyboard.png)<br>Storyboard: scenes, panel text, a voice per panel | ![Draw screen with a strip of three frames](docs/screenshots/draw.png)<br>Draw: several frames in one panel |
-| ![Mix screen with tracks for panels, voices, sounds and music](docs/screenshots/mix.png)<br>Mix: sounds, music, pan and zoom | ![Staging screen with two cut-outs and their end positions](docs/screenshots/staging.png)<br>Staging: cut-outs that slide across a panel |
-| ![Library screen with two stamps, one sound and earlier versions of a frame](docs/screenshots/library.png)<br>Library: stamps, sounds, earlier versions of a frame | ![Export screen with the destinations and other formats](docs/screenshots/export.png)<br>Export: Files, YouTube, Discord, Bluesky, GIF, picture |
+| ![Start screen with four templates, the project list and settings](docs/screenshots/start.png)<br>Start: templates, projects, settings, backups | ![Quick screen with a drawing, the row of brushes, the panel strip and the Record voice button](docs/screenshots/quick.png)<br>Quick: draw a panel with seven brushes, record its voice, next panel |
+| ![Storyboard screen with four panel cards and their text](docs/screenshots/storyboard.png)<br>Storyboard: scenes, panel text, a voice per panel, drag to reorder | ![Draw screen with a strip of three frames](docs/screenshots/draw.png)<br>Draw: several frames in one panel |
+| ![Mix screen with tracks for panels, voices, sounds and music](docs/screenshots/mix.png)<br>Mix: sounds, music, pan and zoom | ![Staging screen with two cut-outs, their end positions and a speech bubble](docs/screenshots/staging.png)<br>Staging: cut-outs that slide across a panel, text and speech bubbles |
+| ![Library screen with two stamps, one sound, earlier versions of a frame and the trash](docs/screenshots/library.png)<br>Library: stamps, sounds, earlier versions of a frame, the trash | ![Export screen with the destinations, the tall cut and other formats](docs/screenshots/export.png)<br>Export: Files, YouTube, Discord, Bluesky, tall cut, GIF, picture, subtitles |
+
+The seven brushes, one stroke each, from the top: pen, pencil, marker, crayon, watercolor, fountain pen, fine line.
+
+![Quick screen with seven strokes, one drawn with each brush](docs/screenshots/brushes.png)
 
 The sample project as the app's own GIF export wrote it (480 pixels wide, no sound):
 
-![The sample project as an animated GIF: a kid flies a kite on a hill, the wind picks up, and the kite carries the kid away](docs/screenshots/kite-day.gif)
+![The sample project as an animated GIF: a kid flies a kite on a hill, the wind picks up, the kite carries the kid away, and a speech bubble closes it](docs/screenshots/kite-day.gif)
 
-From the mock-ups, these are not built: text and speech bubbles on a drawing, the cut guide for tall video, a loop range, the reference picture, and mouth flap.
+From the mock-ups, these are not built: a loop range, the reference picture, and mouth flap. There is no automatic sync between devices; backups are made by hand.
 
-## What 0.5.0 does
+## What 0.6.0 does
 
 Start:
 
 - Four templates for a new project: Blank (one wide panel), Four-panel gag, 15-second short (1080 x 1920, five panels of 3 seconds), Stop motion (8 steps a second). A template sets the shape, the number of panels and the timing; all of it can be changed afterwards.
-- Settings for every project on the iPad: drawing hand (left-handed puts the controls on the left of Quick, Draw, Mix and Staging), two-finger tap to undo and three-finger tap to redo, and "Only the Apple Pencil draws".
-- Backups: "Back up" on a project copies its whole folder to a place picked in the Files app (iCloud Drive, another app's storage such as Google Drive when that app offers folders there, a server added in Files). "Open a backup" brings such a folder back as a project and never replaces one that is already there. A backup is plain files, readable without the app. There is no automatic sync yet.
+- Settings for every project on the iPad: drawing hand (left-handed puts the controls on the left of Quick, Draw, Mix and Staging), two-finger tap to undo and three-finger tap to redo, "Only the Apple Pencil draws", a count of 3, 2, 1 before a voice recording, and noise reduction for voices.
+- Backups: "Back up" on a project copies its whole folder to a place picked in the Files app (iCloud Drive, another app's storage such as Google Drive when that app offers folders there, a server added in Files). "Open a backup" brings such a folder back as a project and never replaces one that is already there. A backup is plain files, readable without the app, and it carries the project's trash. "Back up the library" does the same for the stamps and sounds shared by all projects; opening that folder adds the stamps and sounds that are not on the iPad yet. There is no automatic sync yet.
 
 Quick:
 
-- Drawing with PencilKit: pen, pencil, eraser, undo, redo, 5 colors, 3 line widths. Finger and Apple Pencil both draw unless the setting says Pencil only.
+- Drawing with PencilKit: seven brushes (pen, pencil, marker, crayon, watercolor, fountain pen, fine line), eraser, undo, redo, 5 colors, and 3 line widths that are set for each brush. Finger and Apple Pencil both draw unless the setting says Pencil only.
 - Select: circle some strokes, then drag them. This is how a placed stamp is moved.
 - Next panel, select from the strip, copy the previous panel's drawing, delete. The frame before shows faintly under the one being drawn.
-- One voice take per panel, recorded with the microphone. Voice effects: normal, high, low.
+- One voice take per panel, recorded with the microphone. A bar shows how loud the microphone is while it records. With the count on, the button counts 3, 2, 1 first; a tap during the count calls it off.
+- Noise reduction (a setting, off at the start) records voices through the system's voice processing, which takes out steady noise such as a fan, and echo. Sound effects in Mix are always recorded as they are.
+- "Trim silence" cuts the quiet stretch before the first sound and after the last one off a take. "Undo trim" puts the take back until the app closes or the panel gets a new take.
+- Voice effects: normal, high, low.
 - Play all: makes the video and plays it.
 - Autosave after every stroke.
 
 Draw:
 
-- A panel can hold several frames, each its own drawing: add, duplicate, delete, and hold a frame for 1 to 48 steps. A project runs at 12 steps a second.
+- A panel can hold several frames, each its own drawing: add, duplicate, delete, and hold a frame for 1 to 48 steps. A project runs at 12 steps a second. A deleted frame goes to the trash.
 - The frames play in order and repeat for as long as the panel lasts. Play panel shows the result.
 - A photo or screenshot can lie under a frame's drawing: taken with the camera or chosen from Photos. It is either part of the picture or a faint guide that stays out of the video.
 - A picture goes on the open frame when that frame is empty, otherwise on a new frame after it, so photo after photo makes stop motion.
@@ -51,7 +58,9 @@ Storyboard:
 
 - Scenes in a list: add, rename, delete. A project made with 0.1.0 opens as one scene.
 - Each panel as a card: picture, one line of text, length, Record or Play voice. Tapping the picture opens the panel in Quick.
+- Hold a card's picture and drag it onto another card to move the panel there, or onto a scene in the list to move it to the end of that scene.
 - More on a card: move earlier, move later, record again, delete the voice, delete the panel.
+- A deleted panel goes to the trash with its drawings, voice, sounds, cut-outs and history. So do the panels of a deleted scene. "Trash" in the list opens it.
 - Play: the video of one scene.
 - Record whole scene: one take for the scene. Stop splits it at pauses of 0.6 seconds or longer and gives the parts to the scene's panels in order.
 
@@ -77,19 +86,24 @@ Library (shared by all projects):
 - Stamps: the open frame's drawing, cut to its edges and saved under a name. "Place on this frame" adds its strokes to any frame of any project and turns on Select so it can be moved.
 - Sounds: "Keep in library" in Mix copies a sound here. From the library it can be added to the open panel or used as the music.
 - Earlier versions of the open frame: a copy of the drawing is kept each time the frame is left, the newest 10 per frame. Restore puts one back; the drawing it replaces is kept as a version first.
+- Trash (of the open project, not shared): deleted panels and frames, the newest 20, for 30 days. "Put back" returns one to where it was. A panel or frame that held nothing is not kept.
 
-Staging (from Storyboard, for the selected panel):
+Staging (from Storyboard, Quick or Draw, for the selected panel):
 
 - A stamp from the library laid over the panel as a cut-out. Drag it into place; change its size, flip it, move it in front of or behind the other cut-outs, or remove it.
 - "Slides" adds a dashed copy. Drag that to where the cut-out should end up, and it moves in a straight line from one to the other over the length of the panel.
 - Cut-outs sit on top of the panel's drawing and show in Mix and in the video. The small pictures in the panel strips show the drawing only.
+- Words on the picture: a speech bubble or text on its own. Type what it says, drag it into place, make the letters smaller or larger and the lines shorter or longer. A speech bubble has a round handle: drag it to the mouth of whoever is talking and the tail points there.
+- Text and bubbles sit on top of the cut-outs and stay put for the whole panel. They show over the drawing in Quick and Draw, in Mix, in the video, the GIF and the picture.
 
 Export:
 
 - Always saves an H.264 MP4 at the project's size (1920 x 1080, or 1080 x 1920 for the tall template), 30 frames per second, with one AAC sound track, to `Exports`.
+- "Tall cut for phones" makes the MP4 of a wide project 9:16 (608 x 1080) from the middle of each picture. Dashed lines on the drawing show what stays in. Captions and the title and end cards are laid out again for the narrow picture, not cut.
 - Optional posting, each only when ticked: YouTube, Discord (any number of saved channels), Bluesky. The Options button of each service shows how to set it up, with links.
+- When the video is over Discord's 20 MiB and "Shrink the video" is ticked (it is at the start), a second copy is made for Discord: first at a lower picture quality, then at a smaller picture size when that is not enough. The sound is not changed, and the full-size file stays in `Exports`.
 - "Share to another app" opens the share sheet for everything else (Facebook, X, Messages).
-- Other formats, saved to `Exports`: an animated GIF of the whole video or of one scene (480 pixels wide, 10 pictures a second, no sound, at most 30 seconds because the system's GIF writer keeps every picture in memory), and a PNG picture of the selected panel's open frame at full size.
+- Other formats, saved to `Exports`: an animated GIF of the whole video or of one scene (480 pixels wide, 10 pictures a second, no sound, at most 30 seconds because the system's GIF writer keeps every picture in memory), a PNG picture of the selected panel's open frame at full size, and a subtitles file (`.srt`) with each panel's text at the time the panel shows.
 - A history of exports and posts for the project, with links to the posts.
 
 ## Posting setup
@@ -114,7 +128,7 @@ Limits taken from each service's documentation on 2026-12-22: Discord refuses a 
 
 | Path | What |
 |---|---|
-| `Core/` | Swift package `DrawStoryCore`: project files, scenes, timing, templates, voice effect, splitting a scene take, the shared library, frame history, video export with the sound mix, pan and zoom and cut-outs, still pictures, GIFs, backup folders, and the Discord, Bluesky and YouTube clients. No UI. Has the 53 tests. |
+| `Core/` | Swift package `DrawStoryCore`: project files, scenes, timing, templates, voice effect, splitting a scene take, the shared library, frame history, the trash, video export with the sound mix, pan and zoom, cut-outs, text and bubbles, the tall cut and the size limit, still pictures, GIFs, subtitles, backup folders, and the Discord, Bluesky and YouTube clients. No UI. Has the 85 tests. |
 | `DrawStory/` | The SwiftUI app. |
 | `project.yml` | XcodeGen spec. `DrawStory.xcodeproj` is generated from it. |
 | `tools/make-icon.swift` | Draws the app icon and the Start screen mark. |
@@ -134,13 +148,14 @@ Projects/<project id>/panels/<panel id>.m4a       the panel's voice take
 Projects/<project id>/sounds/<sound id>.m4a       a panel's sound, or the music
 Projects/<project id>/cutouts/<cut-out id>.png    a cut-out's picture
 Projects/<project id>/history/<frame id>/         earlier versions of a frame's drawing, newest 10
+Projects/<project id>/trash/<entry id>/           a deleted panel or frame: entry.json and its files
 Library/library.json                              names and sizes of the stamps and sounds
 Library/stamps/<stamp id>.drawing and .png        a stamp's strokes and its picture
 Library/sounds/<sound id>.m4a
-Exports/<title> <date> <time>.mp4
+Exports/<title> <date> <time>.mp4                 also .gif, .png and .srt
 ```
 
-A project file written by an older version opens in 0.4.0. Once saved by 0.4.0 it is format 4.
+A project file written by an older version opens in 0.6.0. Once saved by 0.6.0 it is format 5. Version 0.5.0 still opens such a file, but it does not know text and bubbles and drops them when it saves; it refuses to restore a backup made by 0.6.0.
 
 ## Build and test
 

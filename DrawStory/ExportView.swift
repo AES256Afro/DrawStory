@@ -43,6 +43,8 @@ struct ExportView: View {
     @State private var clientID = ""
     @State private var formMessage: String?
     @State private var formBusy = false
+    /// Make a smaller copy for Discord when the video is over its size limit.
+    @AppStorage("export.fitDiscord") private var fitDiscord = true
 
     var body: some View {
         HStack(spacing: 0) {
@@ -117,6 +119,22 @@ struct ExportView: View {
         }
     }
 
+    private func saveSubtitles() {
+        results = []
+        exported = nil
+        do {
+            let url = try editor.exportSubtitles()
+            exported = url
+            results = [ResultLine(service: "Subtitles", succeeded: true, message: "Saved as \(url.lastPathComponent) in \(AppModel.filesLocation) / Exports.", link: nil)]
+        } catch {
+            results = [ResultLine(service: "Subtitles", succeeded: false, message: error.localizedDescription, link: nil)]
+        }
+    }
+
+    private func megabytes(_ bytes: Int) -> String {
+        String(format: "%.1f MB", Double(bytes) / 1_048_576)
+    }
+
     private var postCount: Int {
         (postYouTube ? 1 : 0) + (postBluesky ? 1 : 0) + discordIDs.count
     }
@@ -129,7 +147,7 @@ struct ExportView: View {
                 Text("Export")
                     .font(.brand(20, .bold))
                     .foregroundStyle(Theme.ink)
-                Text("MP4, \(editor.project.width) x \(editor.project.height), \(TimeText.short(editor.project.totalDuration))")
+                Text(verbatim: "MP4, \(editor.exportSize.width) x \(editor.exportSize.height), \(TimeText.short(editor.project.totalDuration))")
                     .font(.brand(13))
                     .foregroundStyle(Theme.mute)
             }
@@ -139,6 +157,17 @@ struct ExportView: View {
                 .font(.brand(12))
                 .foregroundStyle(Theme.mute)
             SectionLabel("In the video").padding(.top, 8)
+            if editor.canCutTall {
+                CheckBox(isOn: editor.tallCut, label: "Tall cut for phones: the middle of each picture, 9:16") {
+                    editor.setTallCut(!editor.tallCut)
+                }
+                if editor.tallCut {
+                    Text(verbatim: "The MP4 is \(editor.exportSize.width) x \(editor.exportSize.height). Dashed lines on the drawing show what stays in. Play all shows the cut. GIFs and pictures keep the whole picture.")
+                        .font(.brand(12))
+                        .foregroundStyle(Theme.mute)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             CheckBox(isOn: editor.project.showCaptions, label: "Each panel's text as a caption") {
                 editor.setShowCaptions(!editor.project.showCaptions)
             }
@@ -166,9 +195,11 @@ struct ExportView: View {
                 }
                 Button("Picture of panel \(editor.project.label(forPanelAt: editor.selected))") { savePicture() }
                     .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                Button("Subtitles file") { saveSubtitles() }
+                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
             }
             .disabled(running)
-            Text("Saved in \(AppModel.filesLocation) / Exports. A GIF is 480 pixels wide, 10 pictures a second, no sound, at most 30 seconds. The picture is a PNG at full size.")
+            Text("Saved in \(AppModel.filesLocation) / Exports. A GIF is 480 pixels wide, 10 pictures a second, no sound, at most 30 seconds. The picture is a PNG at full size. The subtitles file (.srt) holds each panel's text with its time; YouTube takes it under Subtitles when you edit the video there.")
                 .font(.brand(12))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
@@ -442,7 +473,11 @@ struct ExportView: View {
             .buttonStyle(FlatButtonStyle(kind: .dark, fill: true))
             .disabled(webhook.trimmingCharacters(in: .whitespaces).isEmpty)
         help("Where to get a webhook address: in Discord open Server Settings, Integrations, Webhooks, New Webhook, pick the channel, Copy Webhook URL", "https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks")
-        note("Anyone who has a webhook address can post to that channel, so it is kept in this iPad's keychain. Discord refuses files over 20 MB unless the server is boosted.")
+        CheckBox(isOn: fitDiscord, label: "Shrink the video when it is over 20 MB") {
+            fitDiscord.toggle()
+        }
+        note("Discord refuses files over 20 MB unless the server is boosted. With this ticked, a second, smaller copy is made for Discord and saved in Exports too: first at a lower quality, then at a smaller picture size if needed. The full-size video in Files stays as it is.")
+        note("Anyone who has a webhook address can post to that channel, so it is kept in this iPad's keychain.")
     }
 
     @ViewBuilder
@@ -563,10 +598,24 @@ struct ExportView: View {
                     add("YouTube", false, error.localizedDescription)
                 }
             }
+            var discordVideo = url
+            let limit = DiscordPoster.defaultLimitBytes
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            if !discordIDs.isEmpty, fitDiscord, size > limit {
+                progress = "Making a smaller copy for Discord"
+                do {
+                    // A little under the limit: the post carries the text and the form's own lines as well.
+                    let small = try await editor.exportVideo(fitting: limit - 256 * 1024, note: "for Discord")
+                    discordVideo = small.url
+                    add("Files", true, "The video is \(megabytes(size)), over Discord's 20 MB. Made a smaller copy for Discord: \(small.made.width) x \(small.made.height), \(megabytes(small.made.bytes)), saved as \(small.url.lastPathComponent).")
+                } catch {
+                    add("Files", false, "A smaller copy for Discord could not be made: \(error.localizedDescription)")
+                }
+            }
             for target in accounts.discordTargets where discordIDs.contains(target.id) {
                 progress = "Posting to Discord, \(target.name)"
                 do {
-                    let outcome = try await DiscordPoster().post(video: url, text: text, target: target)
+                    let outcome = try await DiscordPoster().post(video: discordVideo, text: text, target: target)
                     add("Discord", target: target.name, true, outcome.message)
                 } catch {
                     add("Discord", target: target.name, false, error.localizedDescription)

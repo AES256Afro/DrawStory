@@ -10,6 +10,7 @@ import Foundation
 ///     Projects/<project id>/sounds/<sound id>.m4a       a sound effect or the music
 ///     Projects/<project id>/cutouts/<cut-out id>.png    a cut-out's picture
 ///     Projects/<project id>/history/<frame id>/*.drawing earlier versions of a frame's drawing
+///     Projects/<project id>/trash/<entry id>/           a deleted panel or frame: entry.json and its files
 ///
 /// A panel's first frame has the panel's own id.
 ///     Exports/<title> <date>.mp4
@@ -106,25 +107,33 @@ public struct ProjectStore: Sendable {
         }
     }
 
-    /// Removes a frame's drawing, picture and photo.
+    // Deleting and moving to the trash both go through these two lists, so neither can miss a kind of file the other handles.
+
+    /// What a frame keeps on disk: its drawing, picture, photo and the folder of earlier versions.
+    func frameFiles(project: UUID, frame: UUID) -> [URL] {
+        [drawingURL(project: project, panel: frame), imageURL(project: project, panel: frame), photoURL(project: project, frame: frame), historyDirectory(project: project, frame: frame)]
+    }
+
+    /// What a panel keeps on disk: every frame's files, the voice take, the sounds and the cut-out pictures.
+    func panelFiles(project: UUID, panel: Panel) -> [URL] {
+        var files = panel.frames.flatMap { frameFiles(project: project, frame: $0.id) }
+        files.append(voiceURL(project: project, panel: panel.id))
+        files += panel.sounds.map { soundURL(project: project, sound: $0.id) }
+        files += panel.cutouts.map { cutoutURL(project: project, cutout: $0.id) }
+        return files
+    }
+
+    /// Removes a frame's drawing, picture, photo and earlier versions for good. `moveToTrash` keeps them instead.
     public func deleteFrameFiles(project: UUID, frame: UUID) {
-        let fm = FileManager.default
-        for url in [drawingURL(project: project, panel: frame), imageURL(project: project, panel: frame), photoURL(project: project, frame: frame), historyDirectory(project: project, frame: frame)] {
-            try? fm.removeItem(at: url)
+        for url in frameFiles(project: project, frame: frame) {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 
-    /// Removes everything a panel keeps on disk: every frame's files and the voice take.
+    /// Removes everything a panel keeps on disk for good: every frame's files, the voice take, the sounds and the cut-out pictures.
     public func deletePanelFiles(project: UUID, panel: Panel) {
-        for frame in panel.frames {
-            deleteFrameFiles(project: project, frame: frame.id)
-        }
-        try? FileManager.default.removeItem(at: voiceURL(project: project, panel: panel.id))
-        for sound in panel.sounds {
-            try? FileManager.default.removeItem(at: soundURL(project: project, sound: sound.id))
-        }
-        for cutout in panel.cutouts {
-            try? FileManager.default.removeItem(at: cutoutURL(project: project, cutout: cutout.id))
+        for url in panelFiles(project: project, panel: panel) {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 

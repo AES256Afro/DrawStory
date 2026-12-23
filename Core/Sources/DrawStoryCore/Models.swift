@@ -156,6 +156,55 @@ public struct Cutout: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+public enum BubbleStyle: String, Codable, CaseIterable, Sendable {
+    /// Only the words.
+    case plain
+    /// A bubble with a tail.
+    case speech
+
+    public var label: String {
+        switch self {
+        case .plain: return "Text"
+        case .speech: return "Speech bubble"
+        }
+    }
+}
+
+/// Words placed on a panel's picture: on their own, or in a speech bubble.
+public struct Bubble: Codable, Identifiable, Equatable, Sendable {
+    public static let defaultWidth = 0.32
+    public static let defaultSize = 0.055
+    /// How far the tail's point starts from the center: a little to the left and below.
+    public static let defaultTailOffset = (x: -0.06, y: 0.16)
+
+    public var id: UUID
+    public var text: String
+    public var style: BubbleStyle
+    /// Its center, as fractions of the picture from the top left.
+    public var x: Double
+    public var y: Double
+    /// The widest the text block may be, as a fraction of the picture's width. Longer text wraps.
+    public var width: Double
+    /// The height of one line of text, as a fraction of the picture's height.
+    public var size: Double
+    /// The point a speech bubble's tail points at, as fractions of the picture from the top left.
+    /// There is no tail while the point is inside the bubble's body.
+    public var tailX: Double
+    public var tailY: Double
+
+    public init(id: UUID = UUID(), text: String = "", style: BubbleStyle = .speech, x: Double = 0.5, y: Double = 0.5, width: Double = Bubble.defaultWidth, size: Double = Bubble.defaultSize, tailX: Double? = nil, tailY: Double? = nil) {
+        self.id = id
+        self.text = text
+        self.style = style
+        self.x = x
+        self.y = y
+        self.width = width
+        self.size = size
+        self.tailX = tailX ?? x + Bubble.defaultTailOffset.x
+        self.tailY = tailY ?? y + Bubble.defaultTailOffset.y
+    }
+}
+
 public struct Panel: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
     /// The scene this panel belongs to. nil only in files written by version 0.1; `normalize()` fills it in.
@@ -174,11 +223,14 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
     public var sounds: [SoundClip]
     /// Cut-outs laid over the picture, back to front.
     public var cutouts: [Cutout]
+    /// Text and speech bubbles over the drawing and the cut-outs, back to front.
+    public var bubbles: [Bubble]
 
     public init(id: UUID = UUID(), sceneID: UUID? = nil, text: String = "", voiceDuration: Double? = nil, voiceEffect: VoiceEffect = .normal, stillDuration: Double = Panel.defaultStillDuration, frames: [PanelFrame]? = nil) {
         self.motion = .none
         self.sounds = []
         self.cutouts = []
+        self.bubbles = []
         self.id = id
         self.sceneID = sceneID
         self.text = text
@@ -203,6 +255,7 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
         motion = try c.decodeIfPresent(PanelMotion.self, forKey: .motion) ?? .none
         sounds = try c.decodeIfPresent([SoundClip].self, forKey: .sounds) ?? []
         cutouts = try c.decodeIfPresent([Cutout].self, forKey: .cutouts) ?? []
+        bubbles = try c.decodeIfPresent([Bubble].self, forKey: .bubbles) ?? []
     }
 
     /// True when the picture changes between video frames even though the drawing does not: a pan or zoom, or a sliding cut-out.
@@ -261,7 +314,7 @@ public struct TextCard: Codable, Equatable, Sendable {
 }
 
 public struct StoryProject: Codable, Identifiable, Equatable, Sendable {
-    public static let currentFormat = 4
+    public static let currentFormat = 5
 
     public var formatVersion: Int
     public var id: UUID

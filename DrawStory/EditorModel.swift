@@ -31,9 +31,48 @@ enum AppTab: String, CaseIterable {
 enum ToolKind: String, CaseIterable {
     case pen = "Pen"
     case pencil = "Pencil"
+    case marker = "Marker"
+    case crayon = "Crayon"
+    case watercolor = "Watercolor"
+    case fountain = "Fountain pen"
+    case fine = "Fine line"
     case eraser = "Eraser"
     /// Circle strokes to pick them up, then drag them. This is how a placed stamp is moved.
     case select = "Select"
+
+    static let brushes: [ToolKind] = [.pen, .pencil, .marker, .crayon, .watercolor, .fountain, .fine]
+    static let others: [ToolKind] = [.eraser, .select]
+
+    /// PencilKit's ink for a brush. nil for the eraser and Select.
+    var ink: PKInkingTool.InkType? {
+        switch self {
+        case .pen: return .pen
+        case .pencil: return .pencil
+        case .marker: return .marker
+        case .crayon: return .crayon
+        case .watercolor: return .watercolor
+        case .fountain: return .fountainPen
+        case .fine: return .monoline
+        case .eraser, .select: return nil
+        }
+    }
+
+    /// The thin, medium and thick line of a brush, in canvas units (the canvas is 1920 wide), so they look the
+    /// same on every iPad size. Each ink has its own range (a marker starts at 7.5 and a fine line ends at 4), so
+    /// one list for all of them would give three equal lines on some brushes.
+    var widths: [CGFloat] {
+        switch self {
+        case .pen: return [4, 9, 18]
+        case .pencil: return [4, 9, 16]
+        case .marker: return [10, 22, 44]
+        case .crayon: return [12, 26, 50]
+        case .watercolor: return [16, 36, 72]
+        case .fountain: return [3, 7, 14]
+        case .fine: return [1.5, 2.5, 4]
+        case .eraser: return [16, 36, 72]
+        case .select: return [0, 0, 0]
+        }
+    }
 }
 
 /// One open project: the selected panel and frame, its drawing, its voice, and saving.
@@ -61,6 +100,19 @@ final class EditorModel: Identifiable {
     private(set) var libraryReturn: AppTab = .draw
     /// The scene being recorded as one take, while that is running.
     private(set) var sceneRecording: UUID?
+    /// The number showing during the count before a voice recording starts. nil when no count is running.
+    private(set) var countdown: Int?
+    /// The scene a count is running for, when it is for a whole-scene take.
+    private(set) var countingScene: UUID?
+    /// Deleted panels and frames that can still be put back, newest first.
+    private(set) var trash: [TrashEntry] = []
+    /// The open panel's text and bubbles as a see-through picture the size of the page, drawn by the code the video uses.
+    private(set) var bubbleOverlay: UIImage?
+    /// The MP4 is cut to a 9:16 column from the middle of each picture. Kept per project on this device.
+    private(set) var tallCut = false
+    @ObservationIgnored private var countCancelled = false
+    /// The take as it was before "Trim silence", by panel, until the app closes or the panel gets a new take.
+    @ObservationIgnored private var untrimmed: [UUID: URL] = [:]
     /// True while the recorder is taking a sound effect, not a voice.
     private(set) var soundRecording = false
     /// Cut-out pictures by cut-out id.
@@ -92,8 +144,6 @@ final class EditorModel: Identifiable {
         UIColor(red: 0xE0 / 255, green: 0x9F / 255, blue: 0x00 / 255, alpha: 1)
     ]
     static let paletteNames = ["Black", "Red", "Blue", "Green", "Yellow"]
-    /// Line widths in canvas units (the canvas is 1920 wide), so they look the same on every iPad size.
-    static let widths: [CGFloat] = [4, 9, 18]
     static let widthNames = ["Thin line", "Medium line", "Thick line"]
     static let maxHold = 48
 
@@ -110,7 +160,38 @@ final class EditorModel: Identifiable {
                 cutoutImages[cutout.id] = UIImage(contentsOfFile: store.cutoutURL(project: project.id, cutout: cutout.id).path)
             }
         }
+        store.pruneTrash(project: project.id)
+        trash = store.trash(project: project.id)
+        tallCut = UserDefaults.standard.bool(forKey: tallCutKey)
         loadCurrent()
+    }
+
+    private var tallCutKey: String {
+        "export.tall.\(project.id.uuidString)"
+    }
+
+    /// A project that is already 9:16 or narrower has nothing to cut.
+    var canCutTall: Bool {
+        VideoShape.tall.size(width: project.width, height: project.height).width < project.width
+    }
+
+    var videoShape: VideoShape {
+        tallCut && canCutTall ? .tall : .asDrawn
+    }
+
+    /// Width and height of the MP4 that Export makes.
+    var exportSize: (width: Int, height: Int) {
+        videoShape.size(width: project.width, height: project.height)
+    }
+
+    func setTallCut(_ on: Bool) {
+        tallCut = on
+        UserDefaults.standard.set(on, forKey: tallCutKey)
+    }
+
+    private func refreshBubbleOverlay() {
+        let bubbles = currentPanel.bubbles
+        bubbleOverlay = bubbles.isEmpty ? nil : BubbleLayout.overlay(bubbles: bubbles, width: project.width, height: project.height).map { UIImage(cgImage: $0) }
     }
 
     var canvasSize: CGSize {
@@ -128,17 +209,11 @@ final class EditorModel: Identifiable {
 
     var tool: PKTool {
         let color = EditorModel.palette[colorIndex]
-        let width = EditorModel.widths[widthIndex]
-        switch toolKind {
-        case .pen:
-            return PKInkingTool(.pen, color: color, width: EditorModel.clamp(width, to: PKInkingTool.InkType.pen.validWidthRange))
-        case .pencil:
-            return PKInkingTool(.pencil, color: color, width: EditorModel.clamp(width, to: PKInkingTool.InkType.pencil.validWidthRange))
-        case .eraser:
-            return PKEraserTool(.bitmap, width: width * 4)
-        case .select:
-            return PKLassoTool()
+        let width = toolKind.widths[widthIndex]
+        if let ink = toolKind.ink {
+            return PKInkingTool(ink, color: color, width: EditorModel.clamp(width, to: ink.validWidthRange))
         }
+        return toolKind == .eraser ? PKEraserTool(.bitmap, width: width) : PKLassoTool()
     }
 
     private static func clamp(_ value: CGFloat, to range: ClosedRange<CGFloat>) -> CGFloat {
@@ -258,6 +333,7 @@ final class EditorModel: Identifiable {
 
     private func loadCurrent() {
         selectedFrame = min(max(selectedFrame, 0), currentPanel.frames.count - 1)
+        refreshBubbleOverlay()
         let frame = currentFrame
         if let data = try? Data(contentsOf: store.drawingURL(project: project.id, panel: frame.id)), let loaded = try? PKDrawing(data: data) {
             drawing = Self.fresh(loaded)
@@ -335,11 +411,10 @@ final class EditorModel: Identifiable {
 
     func deleteCurrentPanel() {
         stopAudio()
-        saveTask?.cancel()
-        saveTask = nil
-        dirty = false
+        // Saved first, so the panel in the trash holds the last strokes too.
+        saveNow()
         let panel = currentPanel
-        store.deletePanelFiles(project: project.id, panel: panel)
+        guard trashFiles(of: panel, at: selected, label: "Panel \(project.label(forPanelAt: selected))", orDelete: false) else { return }
         for frame in panel.frames {
             thumbnails[frame.id] = nil
         }
@@ -355,7 +430,154 @@ final class EditorModel: Identifiable {
         }
         selectedFrame = 0
         persist()
+        refreshTrash()
         loadCurrent()
+    }
+
+    // MARK: Trash
+
+    private func isBlank(_ frame: PanelFrame) -> Bool {
+        guard frame.photo == nil else { return false }
+        guard let data = try? Data(contentsOf: store.drawingURL(project: project.id, panel: frame.id)), let drawing = try? PKDrawing(data: data) else { return true }
+        return drawing.strokes.isEmpty
+    }
+
+    /// True when a panel holds nothing a person made. Such a panel is not worth a place in the trash.
+    private func isBlank(_ panel: Panel) -> Bool {
+        guard panel.voiceDuration == nil, panel.sounds.isEmpty, panel.cutouts.isEmpty, panel.bubbles.isEmpty,
+              panel.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return panel.frames.allSatisfy { isBlank($0) }
+    }
+
+    private func refreshTrash() {
+        trash = store.trash(project: project.id)
+    }
+
+    /// Moves a panel's files to the trash. False when that failed and the panel has to stay.
+    /// With `orDelete` a failed move deletes the files instead, for a scene that is already being removed.
+    private func trashFiles(of panel: Panel, at index: Int, label: String, orDelete: Bool) -> Bool {
+        if isBlank(panel) {
+            store.deletePanelFiles(project: project.id, panel: panel)
+            return true
+        }
+        do {
+            _ = try store.moveToTrash(panel: panel, index: index, label: label, project: project.id)
+            return true
+        } catch {
+            if orDelete {
+                store.deletePanelFiles(project: project.id, panel: panel)
+                return true
+            }
+            message = "The panel could not be moved to the trash, so it was kept: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    /// Puts a deleted panel or frame back where it was and opens it.
+    func putBack(_ entry: TrashEntry) {
+        stopAudio()
+        saveNow()
+        do {
+            switch entry.kind {
+            case .panel:
+                guard var panel = entry.panel else { return }
+                try store.restoreFiles(of: entry, project: project.id)
+                // The app can stop between moving the files and saving the project without the panel. The panel is
+                // then still in the project, and the files going back is all that was missing.
+                guard !project.panels.contains(where: { $0.id == panel.id }) else { break }
+                // Its scene may have been deleted since. The first scene takes it then.
+                if !project.scenes.contains(where: { $0.id == panel.sceneID }) {
+                    panel.sceneID = project.scenes[0].id
+                }
+                project.panels.insert(panel, at: min(max(entry.index, 0), project.panels.count))
+                project.normalize()
+                for frame in panel.frames {
+                    thumbnails[frame.id] = makeThumbnail(for: frame)
+                }
+                for cutout in panel.cutouts {
+                    cutoutImages[cutout.id] = UIImage(contentsOfFile: store.cutoutURL(project: project.id, cutout: cutout.id).path)
+                }
+                selected = project.panels.firstIndex(where: { $0.id == panel.id }) ?? selected
+                selectedFrame = 0
+            case .frame:
+                guard let frame = entry.frame, let owner = entry.panelID else { return }
+                guard let at = project.panels.firstIndex(where: { $0.id == owner }) else {
+                    message = "The panel this frame belonged to was deleted. Put the panel back first, then the frame."
+                    return
+                }
+                if let place = project.panels[at].frames.firstIndex(where: { $0.id == frame.id }) {
+                    // A panel's only frame is emptied, not removed, so it is still there. What was drawn on it
+                    // since goes to the trash in its place.
+                    let now = project.panels[at].frames[place]
+                    if isBlank(now) {
+                        store.deleteFrameFiles(project: project.id, frame: now.id)
+                    } else {
+                        _ = try store.moveToTrash(frame: now, of: owner, index: place, label: "Panel \(project.label(forPanelAt: at)), frame \(place + 1), as it was before putting one back", project: project.id)
+                    }
+                    try store.restoreFiles(of: entry, project: project.id)
+                    project.panels[at].frames[place] = frame
+                    selectedFrame = place
+                } else {
+                    try store.restoreFiles(of: entry, project: project.id)
+                    let place = min(max(entry.index, 0), project.panels[at].frames.count)
+                    project.panels[at].frames.insert(frame, at: place)
+                    selectedFrame = place
+                }
+                thumbnails[frame.id] = makeThumbnail(for: frame)
+                selected = at
+            }
+        } catch {
+            message = "It could not be put back: \(error.localizedDescription)"
+            refreshTrash()
+            return
+        }
+        persist()
+        refreshTrash()
+        loadCurrent()
+    }
+
+    func emptyTrash() {
+        do {
+            try store.emptyTrash(project: project.id)
+        } catch {
+            message = "The trash could not be emptied: \(error.localizedDescription)"
+        }
+        refreshTrash()
+    }
+
+    // MARK: Moving panels by drag
+
+    /// Moves a panel to the place of another one, into that panel's scene.
+    func movePanel(_ id: UUID, toPlaceOf target: UUID) {
+        guard id != target, let from = project.panels.firstIndex(where: { $0.id == id }), let to = project.panels.firstIndex(where: { $0.id == target }) else { return }
+        stopAudio()
+        saveNow()
+        let current = currentPanel.id
+        var panel = project.panels.remove(at: from)
+        panel.sceneID = project.panels[from < to ? to - 1 : to].sceneID
+        // The old position of the target: after it when the panel came from before, in front of it when it came from after.
+        project.panels.insert(panel, at: to)
+        project.normalize()
+        persist()
+        selected = project.panels.firstIndex(where: { $0.id == current }) ?? selected
+        refreshOnion()
+    }
+
+    /// Moves a panel to the end of another scene.
+    func movePanel(_ id: UUID, toScene scene: UUID) {
+        guard let from = project.panels.firstIndex(where: { $0.id == id }), project.panels[from].sceneID != scene,
+              project.scenes.contains(where: { $0.id == scene }) else { return }
+        stopAudio()
+        saveNow()
+        let current = currentPanel.id
+        var panel = project.panels.remove(at: from)
+        panel.sceneID = scene
+        // `normalize` keeps the order inside a scene, so a panel added at the very end lands at the end of its scene.
+        project.panels.append(panel)
+        project.normalize()
+        persist()
+        selected = project.panels.firstIndex(where: { $0.id == current }) ?? selected
+        refreshOnion()
     }
 
     func setTitle(_ title: String) {
@@ -409,11 +631,18 @@ final class EditorModel: Identifiable {
     /// Removes the open frame. A panel's only frame is emptied instead.
     func deleteFrame() {
         stopAudio()
-        saveTask?.cancel()
-        saveTask = nil
-        dirty = false
+        saveNow()
         let frame = currentFrame
-        store.deleteFrameFiles(project: project.id, frame: frame.id)
+        if isBlank(frame) {
+            store.deleteFrameFiles(project: project.id, frame: frame.id)
+        } else {
+            do {
+                _ = try store.moveToTrash(frame: frame, of: currentPanel.id, index: selectedFrame, label: "Panel \(project.label(forPanelAt: selected)), frame \(selectedFrame + 1)", project: project.id)
+            } catch {
+                message = "The frame could not be moved to the trash, so it was kept: \(error.localizedDescription)"
+                return
+            }
+        }
         thumbnails[frame.id] = nil
         if currentPanel.frames.count == 1 {
             project.panels[selected].frames[0].photo = nil
@@ -422,6 +651,7 @@ final class EditorModel: Identifiable {
             selectedFrame = min(selectedFrame, currentPanel.frames.count - 1)
         }
         persist()
+        refreshTrash()
         loadCurrent()
     }
 
@@ -542,15 +772,12 @@ final class EditorModel: Identifiable {
         guard project.scenes.count > 1 else { return }
         stopAudio()
         let current = currentPanel
-        if current.sceneID == scene {
-            saveTask?.cancel()
-            saveTask = nil
-            dirty = false
-        } else {
-            saveNow()
-        }
-        for panel in project.removeScene(scene) {
-            store.deletePanelFiles(project: project.id, panel: panel)
+        saveNow()
+        let title = project.scenes.first(where: { $0.id == scene })?.title ?? ""
+        let places = project.panelIndices(in: scene)
+        let labels = places.map { "Panel \(project.label(forPanelAt: $0)) of \"\(title)\"" }
+        for (offset, panel) in project.removeScene(scene).enumerated() {
+            _ = trashFiles(of: panel, at: offset < places.count ? places[offset] : 0, label: offset < labels.count ? labels[offset] : "Panel", orDelete: true)
             for frame in panel.frames {
                 thumbnails[frame.id] = nil
             }
@@ -559,6 +786,7 @@ final class EditorModel: Identifiable {
             }
         }
         persist()
+        refreshTrash()
         if let kept = project.panels.firstIndex(where: { $0.id == current.id }) {
             selected = kept
         } else {
@@ -603,6 +831,10 @@ final class EditorModel: Identifiable {
     }
 
     func toggleRecording(at index: Int) async {
+        if countdown != nil {
+            countCancelled = true
+            return
+        }
         if recorder.isRecording {
             stopAudio()
             return
@@ -628,6 +860,10 @@ final class EditorModel: Identifiable {
     /// Starts or stops one take for a whole scene. On stop the take is split at its pauses,
     /// and the parts go to the scene's panels in order.
     func toggleSceneRecording(_ scene: UUID) async {
+        if countdown != nil {
+            countCancelled = true
+            return
+        }
         if recorder.isRecording {
             stopAudio()
             return
@@ -638,9 +874,13 @@ final class EditorModel: Identifiable {
             return
         }
         microphoneDenied = false
+        countingScene = scene
+        let go = await countIn()
+        countingScene = nil
+        guard go else { return }
         let take = FileManager.default.temporaryDirectory.appendingPathComponent("scene-take-\(UUID().uuidString).m4a")
         do {
-            try recorder.start(to: take)
+            try recorder.start(to: take, reduceNoise: reduceNoise)
             pendingTake = take
             sceneRecording = scene
         } catch {
@@ -687,7 +927,29 @@ final class EditorModel: Identifiable {
         store.voiceURL(project: project.id, panel: project.panels[index].id)
     }
 
+    /// Counts 3, 2, 1 before a voice recording when that setting is on. False when the count was called off.
+    private func countIn() async -> Bool {
+        guard UserDefaults.standard.bool(forKey: "settings.countIn") else { return true }
+        countCancelled = false
+        for number in [3, 2, 1] {
+            countdown = number
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            if countCancelled { break }
+        }
+        countdown = nil
+        return !countCancelled
+    }
+
+    /// Whether voice takes go through the system's noise reduction. Sound effects never do: it is tuned for speech.
+    private var reduceNoise: Bool {
+        UserDefaults.standard.bool(forKey: "settings.reduceNoise")
+    }
+
     func toggleRecording() async {
+        if countdown != nil {
+            countCancelled = true
+            return
+        }
         if recorder.isRecording {
             stopAudio()
             return
@@ -698,9 +960,10 @@ final class EditorModel: Identifiable {
             return
         }
         microphoneDenied = false
+        guard await countIn() else { return }
         let take = FileManager.default.temporaryDirectory.appendingPathComponent("take-\(UUID().uuidString).m4a")
         do {
-            try recorder.start(to: take)
+            try recorder.start(to: take, reduceNoise: reduceNoise)
             pendingTake = take
         } catch {
             message = "Recording could not start: \(error.localizedDescription)"
@@ -723,6 +986,7 @@ final class EditorModel: Identifiable {
             try? fm.removeItem(at: voiceURL)
             try fm.moveItem(at: take, to: voiceURL)
             project.panels[selected].voiceDuration = length
+            forgetUntrimmed(currentPanel.id)
             persist()
         } catch {
             message = "The take could not be saved: \(error.localizedDescription)"
@@ -746,7 +1010,76 @@ final class EditorModel: Identifiable {
         playback.stop()
         try? FileManager.default.removeItem(at: voiceURL)
         project.panels[selected].voiceDuration = nil
+        forgetUntrimmed(currentPanel.id)
         persist()
+    }
+
+    // MARK: Trimming a take
+
+    /// True when the open panel's take can go back to what it was before "Trim silence".
+    var canUndoTrim: Bool {
+        untrimmed[currentPanel.id] != nil
+    }
+
+    private func forgetUntrimmed(_ panel: UUID) {
+        if let kept = untrimmed.removeValue(forKey: panel) {
+            try? FileManager.default.removeItem(at: kept)
+        }
+    }
+
+    /// Cuts the quiet stretch before the first sound and after the last one off the open panel's take.
+    func trimVoice() {
+        guard currentPanel.voiceDuration != nil else { return }
+        playback.stop()
+        let fm = FileManager.default
+        let panel = currentPanel.id
+        do {
+            let segments = try VoiceSplitter.speechSegments(in: voiceURL)
+            guard let first = segments.first, let last = segments.last else {
+                message = "The take is quiet all the way through, so there is nothing to trim to."
+                return
+            }
+            let length = VoiceProcessor.duration(of: voiceURL)
+            let range = first.lowerBound...last.upperBound
+            // Less than this is not worth a second encode of the take.
+            guard range.lowerBound + (length - range.upperBound) >= 0.15 else {
+                message = "The take already starts and ends with sound, so there is nothing to trim."
+                return
+            }
+            let trimmed = fm.temporaryDirectory.appendingPathComponent("trim-\(UUID().uuidString).m4a")
+            try VoiceSplitter.cut(voiceURL, ranges: [range], to: [trimmed])
+            // The take as recorded is kept aside for "Undo trim", outside the project so no stray file is left in it.
+            if untrimmed[panel] == nil {
+                let kept = fm.temporaryDirectory.appendingPathComponent("untrimmed-\(panel.uuidString).m4a")
+                try? fm.removeItem(at: kept)
+                try fm.moveItem(at: voiceURL, to: kept)
+                untrimmed[panel] = kept
+            } else {
+                try fm.removeItem(at: voiceURL)
+            }
+            try fm.moveItem(at: trimmed, to: voiceURL)
+            project.panels[selected].voiceDuration = VoiceProcessor.duration(of: voiceURL)
+            persist()
+        } catch {
+            message = "The take could not be trimmed: \(error.localizedDescription)"
+        }
+    }
+
+    /// Puts the open panel's take back as it was recorded.
+    func undoTrim() {
+        let panel = currentPanel.id
+        guard let kept = untrimmed[panel] else { return }
+        playback.stop()
+        let fm = FileManager.default
+        do {
+            try? fm.removeItem(at: voiceURL)
+            try fm.moveItem(at: kept, to: voiceURL)
+            untrimmed[panel] = nil
+            project.panels[selected].voiceDuration = VoiceProcessor.duration(of: voiceURL)
+            persist()
+        } catch {
+            message = "The take could not be put back: \(error.localizedDescription)"
+        }
     }
 
     func setEffect(_ effect: VoiceEffect) {
@@ -757,6 +1090,9 @@ final class EditorModel: Identifiable {
     }
 
     private func stopAudio() {
+        if countdown != nil {
+            countCancelled = true
+        }
         if recorder.isRecording {
             if sceneRecording != nil {
                 finishSceneRecording()
@@ -779,6 +1115,7 @@ final class EditorModel: Identifiable {
 
     /// Starts or stops recording a sound effect for the open panel.
     func toggleSoundRecording() async {
+        guard countdown == nil else { return }
         if recorder.isRecording {
             stopAudio()
             return
@@ -1041,6 +1378,43 @@ final class EditorModel: Identifiable {
         persist()
     }
 
+    // MARK: Text and speech bubbles
+
+    /// Adds a bubble to the open panel, in the upper middle where it covers the least. Returns its id.
+    @discardableResult
+    func addBubble(_ style: BubbleStyle) -> UUID {
+        // Each new one sits a little lower than the last, so two added in a row do not hide each other.
+        let step = Double(currentPanel.bubbles.count % 4) * 0.12
+        let bubble = Bubble(text: "", style: style, x: 0.5, y: 0.22 + step)
+        project.panels[selected].bubbles.append(bubble)
+        persist()
+        refreshBubbleOverlay()
+        return bubble.id
+    }
+
+    func updateBubble(_ id: UUID, _ change: (inout Bubble) -> Void) {
+        guard let index = currentPanel.bubbles.firstIndex(where: { $0.id == id }) else { return }
+        var bubble = currentPanel.bubbles[index]
+        change(&bubble)
+        bubble.x = min(max(bubble.x, 0), 1)
+        bubble.y = min(max(bubble.y, 0), 1)
+        bubble.tailX = min(max(bubble.tailX, 0), 1)
+        bubble.tailY = min(max(bubble.tailY, 0), 1)
+        bubble.width = min(max(bubble.width, 0.12), 0.9)
+        bubble.size = min(max(bubble.size, 0.03), 0.16)
+        guard bubble != currentPanel.bubbles[index] else { return }
+        project.panels[selected].bubbles[index] = bubble
+        persist()
+        refreshBubbleOverlay()
+    }
+
+    func removeBubble(_ id: UUID) {
+        guard currentPanel.bubbles.contains(where: { $0.id == id }) else { return }
+        project.panels[selected].bubbles.removeAll { $0.id == id }
+        persist()
+        refreshBubbleOverlay()
+    }
+
     /// The open panel's first frame as a picture large enough to fill the screen, for Mix and Staging.
     /// Reads the files, so views keep the result instead of asking on every redraw.
     func panelPicture() -> UIImage? {
@@ -1060,7 +1434,36 @@ final class EditorModel: Identifiable {
     func exportVideo() async throws -> URL {
         pause()
         let url = store.exportURL(title: project.title)
-        try await VideoExporter().export(project: project, store: store, to: url)
+        var exporter = VideoExporter()
+        exporter.shape = videoShape
+        try await exporter.export(project: project, store: store, to: url)
+        return url
+    }
+
+    /// A second copy of the video in Exports, made small enough to fit a size limit. `note` goes into the file name.
+    func exportVideo(fitting bytes: Int, note: String) async throws -> (url: URL, made: ExportedVideo) {
+        pause()
+        let url = store.exportURL(title: "\(project.title) \(note)")
+        var exporter = VideoExporter()
+        exporter.shape = videoShape
+        exporter.maxBytes = bytes
+        let made = try await exporter.export(project: project, store: store, to: url)
+        return (url, made)
+    }
+
+    struct NoSubtitles: LocalizedError {
+        var errorDescription: String? {
+            "No panel has text, so a subtitles file would be empty. Type each panel's text in Storyboard or Script first."
+        }
+    }
+
+    /// A SubRip (.srt) file in Exports with each panel's text at the time the panel shows.
+    func exportSubtitles() throws -> URL {
+        pause()
+        guard project.panels.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { throw NoSubtitles() }
+        try FileManager.default.createDirectory(at: store.exportsDirectory, withIntermediateDirectories: true)
+        let url = store.exportURL(title: project.title, fileExtension: "srt")
+        try Subtitles.write(project: project, to: url)
         return url
     }
 
@@ -1115,7 +1518,9 @@ final class EditorModel: Identifiable {
 
     private func preview(_ source: StoryProject) async throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("preview-\(UUID().uuidString).mp4")
-        try await VideoExporter().export(project: source, store: store, to: url)
+        var exporter = VideoExporter()
+        exporter.shape = videoShape
+        try await exporter.export(project: source, store: store, to: url)
         return url
     }
 }

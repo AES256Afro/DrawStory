@@ -106,6 +106,25 @@ private struct FlatButtonBody: View {
     }
 }
 
+/// How loud the microphone is while a take runs, so a silent or clipping microphone shows before the take is wasted.
+struct LevelMeter: View {
+    var level: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Theme.line
+                (level > 0.94 ? Theme.attention : Theme.ink)
+                    .frame(width: geo.size.width * min(max(level, 0), 1))
+            }
+        }
+        .frame(height: 6)
+        .accessibilityElement()
+        .accessibilityLabel("Microphone level")
+        .accessibilityValue("\(Int((level * 100).rounded())) percent")
+    }
+}
+
 struct SectionLabel: View {
     let text: String
 

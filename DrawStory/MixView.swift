@@ -61,6 +61,11 @@ struct MixView: View {
                     }
                 }
             }
+            .overlay {
+                if let words = editor.bubbleOverlay {
+                    Image(uiImage: words).resizable().accessibilityHidden(true)
+                }
+            }
             .clipped()
             .overlay {
                 if motion != .none {
@@ -138,7 +143,7 @@ struct MixView: View {
                     Task { await editor.toggleSoundRecording() }
                 }
                 .buttonStyle(FlatButtonStyle(kind: recording ? .dark : .accent, height: 40))
-                .disabled(editor.recorder.isRecording && !recording)
+                .disabled((editor.recorder.isRecording && !recording) || editor.countdown != nil)
                 Button("Add a sound file") {
                     importAsMusic = false
                     importing = true
@@ -152,6 +157,10 @@ struct MixView: View {
             }
             if editor.microphoneDenied {
                 MicrophoneHelp()
+            }
+            if recording {
+                LevelMeter(level: editor.recorder.level)
+                    .frame(maxWidth: 360)
             }
             row("Panels", panels, total: total)
             row("Voice", voices, total: total)

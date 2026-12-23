@@ -22,8 +22,8 @@ public enum StillError: Error, LocalizedError, Equatable {
 
 /// Saves one frame of a panel as a picture, the way the video shows it when the panel starts.
 public enum StillExporter {
-    /// The frame's photo (unless it is only a guide), its drawing and the panel's cut-outs at their starting places,
-    /// at the project's full size and without pan or zoom. `panel` is a position in `project.panels` and `frame` a
+    /// The frame's photo (unless it is only a guide), its drawing, the panel's cut-outs at their starting places and
+    /// its bubbles, at the project's full size and without pan or zoom. `panel` is a position in `project.panels` and `frame` a
     /// position in that panel's `frames`, both counted from 0. With `caption` on, the panel's text is drawn over the
     /// bottom as in a video with captions; the project's own `showCaptions` is not looked at.
     public static func image(project: StoryProject, store: ProjectStore, panel: Int, frame: Int, caption: Bool) throws -> CGImage {
@@ -37,7 +37,7 @@ public enum StillExporter {
         let pictures = FramePainter.pictures(of: shown.frames[frame], project: project.id, store: store)
         let cutouts = FramePainter.placed(shown.cutouts, images: FramePainter.cutoutImages(of: shown, project: project.id, store: store), at: 0)
         let text = caption ? shown.text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-        let buffer = try FramePainter.frame(drawing: pictures.drawing, photo: pictures.photo, cutouts: cutouts, caption: text, width: project.width, height: project.height)
+        let buffer = try FramePainter.frame(drawing: pictures.drawing, photo: pictures.photo, cutouts: cutouts, bubbles: shown.bubbles, caption: text, layout: FramePainter.Layout(width: project.width, height: project.height))
         guard let picture = FramePainter.picture(from: buffer) else { throw ExportError.cannotCreateFrame }
         return picture
     }

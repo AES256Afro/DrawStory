@@ -77,10 +77,36 @@ final class AppModel {
         }
     }
 
-    /// Brings a backup folder in as a project. A project that is already here is never replaced.
+    /// Copies the shared library (stamps and sounds) into a folder the person chose in Files.
+    func backUpLibrary(into folder: URL) {
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        do {
+            let name = try library.backUp(into: folder)
+            message = "Saved the library backup as \"\(name)\" in the place you picked."
+        } catch {
+            message = "The library backup could not be saved: \(error.localizedDescription)"
+        }
+    }
+
+    /// Brings a backup folder in: a project backup as a project, a library backup into the library.
+    /// A project, stamp or sound that is already here is never replaced.
     func restoreBackup(from folder: URL) {
         let scoped = folder.startAccessingSecurityScopedResource()
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        if LibraryStore.isLibraryBackup(folder) {
+            do {
+                let added = try library.merge(from: folder)
+                if added.stampsAdded + added.soundsAdded == 0 {
+                    message = "Everything in that library backup is already in the library."
+                } else {
+                    message = "Added to the library: \(added.stampsAdded) \(added.stampsAdded == 1 ? "stamp" : "stamps") and \(added.soundsAdded) \(added.soundsAdded == 1 ? "sound" : "sounds")."
+                }
+            } catch {
+                message = "That library backup could not be opened: \(error.localizedDescription)"
+            }
+            return
+        }
         do {
             let project = try store.restoreBackup(from: folder)
             reload()

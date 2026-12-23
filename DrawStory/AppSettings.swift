@@ -12,12 +12,18 @@ final class AppSettings {
     private(set) var pencilOnly: Bool
     /// A two-finger tap on the drawing undoes, a three-finger tap redoes.
     private(set) var tapToUndo: Bool
+    /// Voice recordings start after a count of 3, 2, 1.
+    private(set) var countIn: Bool
+    /// Voice recordings go through the system's voice processing, which takes out steady background noise.
+    private(set) var reduceNoise: Bool
 
     init() {
         let defaults = UserDefaults.standard
         leftHanded = defaults.bool(forKey: "settings.leftHanded")
         pencilOnly = defaults.bool(forKey: "settings.pencilOnly")
         tapToUndo = defaults.object(forKey: "settings.tapToUndo") as? Bool ?? true
+        countIn = defaults.bool(forKey: "settings.countIn")
+        reduceNoise = defaults.bool(forKey: "settings.reduceNoise")
     }
 
     func setLeftHanded(_ on: Bool) {
@@ -33,6 +39,16 @@ final class AppSettings {
     func setTapToUndo(_ on: Bool) {
         tapToUndo = on
         UserDefaults.standard.set(on, forKey: "settings.tapToUndo")
+    }
+
+    func setCountIn(_ on: Bool) {
+        countIn = on
+        UserDefaults.standard.set(on, forKey: "settings.countIn")
+    }
+
+    func setReduceNoise(_ on: Bool) {
+        reduceNoise = on
+        UserDefaults.standard.set(on, forKey: "settings.reduceNoise")
     }
 }
 
@@ -84,5 +100,20 @@ final class LibraryModel {
     func removeSound(_ id: UUID) {
         try? store.removeSound(id)
         index = store.load()
+    }
+
+    /// Copies the whole library into a folder the person chose. Returns the name of the folder it made.
+    func backUp(into folder: URL) throws -> String {
+        try store.writeBackup(into: folder).lastPathComponent
+    }
+
+    /// Adds the stamps and sounds of a library backup that are not here yet.
+    func merge(from folder: URL) throws -> LibraryMergeResult {
+        let result = try store.mergeBackup(from: folder)
+        index = store.load()
+        for stamp in index.stamps where stampImages[stamp.id] == nil {
+            stampImages[stamp.id] = UIImage(contentsOfFile: store.stampImageURL(stamp.id).path)
+        }
+        return result
     }
 }

@@ -8,6 +8,7 @@ struct LibraryView: View {
     @Environment(LibraryModel.self) private var library
     @State private var stampName = ""
     @State private var stampToRemove: StampInfo?
+    @State private var confirmEmptyTrash = false
 
     private let columns = [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 12, alignment: .top)]
 
@@ -75,6 +76,10 @@ struct LibraryView: View {
                 stampToRemove = nil
             }
             Button("Keep it", role: .cancel) { stampToRemove = nil }
+        }
+        .confirmationDialog(editor.trash.count == 1 ? "Empty the trash? The deleted panel or frame in it cannot be put back afterwards." : "Empty the trash? The \(editor.trash.count) deleted panels and frames in it cannot be put back afterwards.", isPresented: $confirmEmptyTrash, titleVisibility: .visible) {
+            Button("Empty the trash", role: .destructive) { editor.emptyTrash() }
+            Button("Keep them", role: .cancel) {}
         }
     }
 
@@ -179,6 +184,43 @@ struct LibraryView: View {
                     .padding(8)
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line, lineWidth: 1))
                 }
+                SectionLabel("Trash").padding(.top, 10)
+                Text("Deleted panels and frames of this project. The newest 20 are kept, for 30 days.")
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+                if editor.trash.isEmpty {
+                    Text("Empty.")
+                        .font(.brand(13))
+                        .foregroundStyle(Theme.mute)
+                }
+                ForEach(editor.trash) { entry in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.label)
+                                .font(.brand(13, .semibold))
+                                .foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("Deleted \(entry.date.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.brand(12))
+                                .foregroundStyle(Theme.mute)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Put back") {
+                            let frame = entry.kind == .frame
+                            editor.putBack(entry)
+                            editor.tab = frame ? .draw : .storyboard
+                        }
+                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12))
+                        .accessibilityLabel("Put back \(entry.label)")
+                    }
+                    .padding(8)
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line, lineWidth: 1))
+                }
+                if !editor.trash.isEmpty {
+                    Button("Empty the trash") { confirmEmptyTrash = true }
+                        .buttonStyle(FlatButtonStyle(height: 36, fontSize: 12, fill: true))
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,7 +229,8 @@ struct LibraryView: View {
     }
 }
 
-/// A cut-out (or its end mark) under a finger: which one, and where it is now as fractions of the picture.
+/// A cut-out (or its end mark), or a bubble (or its tail's point, with `end`), under a finger: which one, and
+/// where it is now as fractions of the picture.
 private struct Drag: Equatable {
     var id: UUID
     var end: Bool
@@ -238,7 +281,8 @@ private struct StagingLayout<ListPart: View, CenterPart: View, ControlsPart: Vie
     }
 }
 
-/// Stamps laid over a panel like paper cut-outs: drag to place, and optionally a second place to slide to.
+/// Stamps laid over a panel like paper cut-outs (drag to place, and optionally a second place to slide to), and
+/// text and speech bubbles on top of them.
 struct StagingView: View {
     var editor: EditorModel
     @Environment(LibraryModel.self) private var library
@@ -259,7 +303,11 @@ struct StagingView: View {
         } center: {
             center(chosen: chosen, dragging: dragging)
         } controls: {
-            controls(for: editor.currentPanel.cutouts.first { $0.id == chosen })
+            if let bubble = editor.currentPanel.bubbles.first(where: { $0.id == chosen }) {
+                controls(for: bubble)
+            } else {
+                controls(for: editor.currentPanel.cutouts.first { $0.id == chosen })
+            }
         }
         .fullScreenCover(item: $preview) { item in
             PreviewPlayer(url: item.url)
@@ -282,7 +330,7 @@ struct StagingView: View {
                     .buttonStyle(FlatButtonStyle(kind: .dark, height: 40, fontSize: 13))
             }
             stage(chosen: chosen, dragging: dragging)
-            Text("Drag a cut-out to place it. When it slides, drag the dashed copy to where it ends up. Cut-outs sit on top of the panel's drawing.")
+            Text("Drag a cut-out or a bubble to place it. When a cut-out slides, drag the dashed copy to where it ends up. Drag a bubble's round handle to aim its tail. Cut-outs sit on top of the drawing, text and bubbles on top of the cut-outs.")
                 .font(.brand(12))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
@@ -298,7 +346,7 @@ struct StagingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel("On this panel")
-                if editor.currentPanel.cutouts.isEmpty {
+                if editor.currentPanel.cutouts.isEmpty && editor.currentPanel.bubbles.isEmpty {
                     Text("Nothing yet.")
                         .font(.brand(13))
                         .foregroundStyle(Theme.mute)
@@ -322,6 +370,33 @@ struct StagingView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                }
+                ForEach(editor.currentPanel.bubbles) { bubble in
+                    Button { self.chosen = bubble.id } label: {
+                        HStack {
+                            Text(bubble.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No words yet" : bubble.text)
+                                .font(.brand(13, .semibold))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(bubble.style == .speech ? "bubble" : "text")
+                                .font(.brand(12))
+                                .foregroundStyle(Theme.mute)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(bubble.id == chosen ? Theme.ground : Color.white)
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(bubble.id == chosen ? Theme.ink : Theme.line, lineWidth: 1))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                SectionLabel("Add words").padding(.top, 6)
+                HStack(spacing: 6) {
+                    Button { self.chosen = editor.addBubble(.speech) } label: { Text("Speech bubble").fixedSize() }
+                        .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
+                    Button { self.chosen = editor.addBubble(.plain) } label: { Text("Text").fixedSize() }
+                        .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13, fill: true))
                 }
                 SectionLabel("Add from the library").padding(.top, 6)
                 if library.index.stamps.isEmpty {
@@ -385,6 +460,31 @@ struct StagingView: View {
                     }
                 }
             }
+            .overlay {
+                let shown = bubbles(dragging: dragging)
+                if let words = BubbleLayout.overlay(bubbles: shown, width: editor.project.width, height: editor.project.height) {
+                    Image(uiImage: UIImage(cgImage: words))
+                        .resizable()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay {
+                let shown = bubbles(dragging: dragging)
+                GeometryReader { geo in
+                    ForEach(shown) { bubble in
+                        handle(bubble, size: geo.size, chosen: chosen)
+                    }
+                    if let bubble = shown.first(where: { $0.id == chosen }), bubble.style == .speech {
+                        tailHandle(bubble, size: geo.size)
+                    }
+                }
+            }
+            .overlay {
+                if editor.videoShape == .tall {
+                    TallGuide(share: Double(editor.exportSize.width) / Double(editor.project.width))
+                }
+            }
             .clipped()
             .overlay(Rectangle().strokeBorder(Theme.lineStrong, lineWidth: 1))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -442,6 +542,134 @@ struct StagingView: View {
         .accessibilityLabel(end ? "\(cutout.name), where it ends" : cutout.name)
     }
 
+    // MARK: Bubbles
+
+    /// The panel's bubbles as they are while one of them, or its tail, is under a finger.
+    private func bubbles(dragging: Drag?) -> [Bubble] {
+        editor.currentPanel.bubbles.map { bubble in
+            guard let dragging, dragging.id == bubble.id else { return bubble }
+            var moved = bubble
+            if dragging.end {
+                moved.tailX = dragging.x
+                moved.tailY = dragging.y
+            } else {
+                // The tail's point travels with the bubble, so moving a bubble does not stretch its tail.
+                moved.tailX += dragging.x - bubble.x
+                moved.tailY += dragging.y - bubble.y
+                moved.x = dragging.x
+                moved.y = dragging.y
+            }
+            return moved
+        }
+    }
+
+    /// The area of a bubble's body that takes the finger. The picture of the bubble itself is drawn underneath.
+    private func handle(_ bubble: Bubble, size: CGSize, chosen: UUID?) -> some View {
+        let pixels = BubbleLayout.bodyRect(of: bubble, width: editor.project.width, height: editor.project.height)
+        let scale = size.width / editor.canvasSize.width
+        let saved = editor.currentPanel.bubbles.first { $0.id == bubble.id } ?? bubble
+        return Rectangle()
+            .strokeBorder(bubble.id == chosen ? Theme.attention : Color.clear, lineWidth: 2)
+            .frame(width: max(44, pixels.width * scale), height: max(44, pixels.height * scale))
+            .contentShape(Rectangle())
+            .position(x: pixels.midX * scale, y: pixels.midY * scale)
+            .gesture(
+                DragGesture(minimumDistance: 2)
+                    .onChanged { value in
+                        self.chosen = bubble.id
+                        self.dragging = Drag(id: bubble.id, end: false, x: min(max(saved.x + value.translation.width / size.width, 0), 1), y: min(max(saved.y + value.translation.height / size.height, 0), 1))
+                    }
+                    .onEnded { _ in
+                        if let moved = self.dragging {
+                            editor.updateBubble(bubble.id) { item in
+                                item.tailX += moved.x - item.x
+                                item.tailY += moved.y - item.y
+                                item.x = moved.x
+                                item.y = moved.y
+                            }
+                        }
+                        self.dragging = nil
+                    }
+            )
+            .onTapGesture { self.chosen = bubble.id }
+            .accessibilityLabel(bubble.text.isEmpty ? bubble.style.label : "\(bubble.style.label): \(bubble.text)")
+    }
+
+    /// The round handle at the point a speech bubble's tail aims at.
+    private func tailHandle(_ bubble: Bubble, size: CGSize) -> some View {
+        let saved = editor.currentPanel.bubbles.first { $0.id == bubble.id } ?? bubble
+        return Circle()
+            .fill(Theme.accent)
+            .overlay(Circle().strokeBorder(Theme.ink, lineWidth: 2))
+            .frame(width: 22, height: 22)
+            // A finger needs more than the dot to land on.
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .position(x: bubble.tailX * size.width, y: bubble.tailY * size.height)
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { value in
+                        self.dragging = Drag(id: bubble.id, end: true, x: min(max(saved.tailX + value.translation.width / size.width, 0), 1), y: min(max(saved.tailY + value.translation.height / size.height, 0), 1))
+                    }
+                    .onEnded { _ in
+                        if let moved = self.dragging {
+                            editor.updateBubble(bubble.id) { item in
+                                item.tailX = moved.x
+                                item.tailY = moved.y
+                            }
+                        }
+                        self.dragging = nil
+                    }
+            )
+            .accessibilityLabel("Where the tail points")
+    }
+
+    private func controls(for bubble: Bubble) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionLabel(bubble.style.label)
+                TextField("What it says", text: Binding(get: { bubble.text }, set: { text in editor.updateBubble(bubble.id) { $0.text = text } }), axis: .vertical)
+                    .lineLimit(2...5)
+                    .padding(.vertical, 8)
+                    .fieldBox()
+                    .accessibilityLabel("What it says")
+                HStack(spacing: 6) {
+                    ForEach(BubbleStyle.allCases, id: \.self) { style in
+                        Button { editor.updateBubble(bubble.id) { $0.style = style } } label: { Text(style == .speech ? "Bubble" : "Text only").fixedSize() }
+                            .buttonStyle(FlatButtonStyle(kind: bubble.style == style ? .dark : .plain, fontSize: 13, fill: true))
+                    }
+                }
+                SectionLabel("Letters").padding(.top, 4)
+                HStack(spacing: 6) {
+                    Button("Smaller") { editor.updateBubble(bubble.id) { $0.size -= 0.008 } }
+                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                    Button("Larger") { editor.updateBubble(bubble.id) { $0.size += 0.008 } }
+                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                }
+                SectionLabel("Line length").padding(.top, 4)
+                HStack(spacing: 6) {
+                    Button("Narrower") { editor.updateBubble(bubble.id) { $0.width -= 0.04 } }
+                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                    Button("Wider") { editor.updateBubble(bubble.id) { $0.width += 0.04 } }
+                        .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                }
+                Text(bubble.style == .speech ? "Drag the bubble to move it. Drag the round handle to the mouth of whoever is talking; with the handle inside the bubble there is no tail." : "Drag the words to move them. They get a white edge so they read on any picture.")
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Remove from this panel") {
+                    editor.removeBubble(bubble.id)
+                    self.chosen = nil
+                }
+                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                .padding(.top, 4)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Color.white)
+    }
+
     // MARK: Controls
 
     private func controls(for selected: Cutout?) -> some View {
@@ -491,8 +719,8 @@ struct StagingView: View {
                     .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
                     .padding(.top, 4)
                 } else {
-                    SectionLabel("Cut-out")
-                    Text("Pick a cut-out on the picture or in the list to change its size, turn it round, or make it slide.")
+                    SectionLabel("Cut-outs and words")
+                    Text("Pick a cut-out on the picture or in the list to change its size, turn it round, or make it slide. Pick a bubble to change what it says.")
                         .font(.brand(13))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)

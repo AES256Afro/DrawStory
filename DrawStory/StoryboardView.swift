@@ -9,6 +9,8 @@ struct StoryboardView: View {
     @State private var makingPreview = false
     @State private var confirmDeleteScene = false
     @State private var panelToDelete: UUID?
+    /// The panel card or scene row a dragged panel is over.
+    @State private var dropTarget: UUID?
 
     private let columns = [GridItem(.adaptive(minimum: 210, maximum: 300), spacing: 14, alignment: .top)]
 
@@ -29,7 +31,7 @@ struct StoryboardView: View {
         .fullScreenCover(item: $preview) { item in
             PreviewPlayer(url: item.url)
         }
-        .confirmationDialog("Delete \"\(scene.title)\" with its panels, drawings and voices?", isPresented: $confirmDeleteScene, titleVisibility: .visible) {
+        .confirmationDialog("Delete \"\(scene.title)\"? Its panels go to the trash for 30 days.", isPresented: $confirmDeleteScene, titleVisibility: .visible) {
             Button("Delete scene", role: .destructive) {
                 let id = scene.id
                 chosenScene = nil
@@ -37,7 +39,7 @@ struct StoryboardView: View {
             }
             Button("Keep it", role: .cancel) {}
         }
-        .confirmationDialog("Delete this panel, its drawings and its voice?", isPresented: Binding(get: { panelToDelete != nil }, set: { if !$0 { panelToDelete = nil } }), titleVisibility: .visible) {
+        .confirmationDialog("Delete this panel? It goes to the trash for 30 days, with its drawings and voice.", isPresented: Binding(get: { panelToDelete != nil }, set: { if !$0 { panelToDelete = nil } }), titleVisibility: .visible) {
             Button("Delete panel", role: .destructive) {
                 if let id = panelToDelete, let index = editor.project.panels.firstIndex(where: { $0.id == id }) {
                     editor.deletePanel(at: index)
@@ -69,11 +71,22 @@ struct StoryboardView: View {
                             .padding(10)
                             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                             .background(item.id == scene.id ? Theme.ground : Color.white)
-                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(item.id == scene.id ? Theme.ink : Theme.line, lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(dropTarget == item.id ? Theme.accent : (item.id == scene.id ? Theme.ink : Theme.line), lineWidth: dropTarget == item.id ? 3 : 1))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Scene \(number + 1), \(item.title)")
+                        .dropDestination(for: String.self) { items, _ in
+                            guard let dragged = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+                            editor.movePanel(dragged, toScene: item.id)
+                            return true
+                        } isTargeted: { over in
+                            if over {
+                                dropTarget = item.id
+                            } else if dropTarget == item.id {
+                                dropTarget = nil
+                            }
+                        }
                     }
                 }
             }
@@ -86,6 +99,11 @@ struct StoryboardView: View {
                 .buttonStyle(FlatButtonStyle(fill: true))
             Button("Staging for panel \(editor.project.label(forPanelAt: editor.selected))") { editor.tab = .staging }
                 .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+            if !editor.trash.isEmpty {
+                Button("Trash (\(editor.trash.count))") { editor.openLibrary(from: .storyboard) }
+                    .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                    .accessibilityLabel(editor.trash.count == 1 ? "Trash, 1 deleted panel or frame" : "Trash, \(editor.trash.count) deleted panels and frames")
+            }
         }
         .padding(14)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -102,6 +120,7 @@ struct StoryboardView: View {
     private var main: some View {
         let indices = editor.project.panelIndices(in: scene.id)
         let recordingScene = editor.recorder.isRecording && editor.sceneRecording == scene.id
+        let countingScene = editor.countdown != nil && editor.countingScene == scene.id
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 TextField("Scene title", text: Binding(get: { scene.title }, set: { editor.renameScene(scene.id, to: $0) }))
@@ -114,15 +133,17 @@ struct StoryboardView: View {
                 Button(makingPreview ? "Preparing" : "Play") { playScene() }
                     .buttonStyle(FlatButtonStyle(height: 40))
                     .disabled(makingPreview || indices.isEmpty)
-                Button(recordingScene ? "Stop  \(TimeText.short(editor.recorder.elapsed))" : "Record whole scene") {
+                Button(recordingScene ? "Stop  \(TimeText.short(editor.recorder.elapsed))" : (countingScene ? "Starting in \(editor.countdown ?? 1)" : "Record whole scene")) {
                     Task { await editor.toggleSceneRecording(scene.id) }
                 }
-                .buttonStyle(FlatButtonStyle(kind: recordingScene ? .dark : .accent, height: 40))
-                .disabled(indices.isEmpty || (editor.recorder.isRecording && !recordingScene))
+                .buttonStyle(FlatButtonStyle(kind: recordingScene || countingScene ? .dark : .accent, height: 40))
+                .disabled(indices.isEmpty || (editor.recorder.isRecording && !recordingScene) || (editor.countdown != nil && !countingScene))
                 Button("Add panel") { editor.addPanel(inScene: scene.id) }
                     .buttonStyle(FlatButtonStyle(kind: .dark, height: 40))
             }
             if recordingScene {
+                LevelMeter(level: editor.recorder.level)
+                    .frame(maxWidth: 360)
                 Text("Say each panel's line and pause for a moment between panels. Stop splits the take at the pauses.")
                     .font(.brand(13))
                     .foregroundStyle(Theme.ink)
@@ -143,7 +164,7 @@ struct StoryboardView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 HStack(spacing: 12) {
-                    Text("Tap a picture to draw it in Quick. More moves or deletes a panel.")
+                    Text("Tap a picture to draw it in Quick. Hold a picture, then drag it onto another panel or onto a scene in the list to move the panel.")
                         .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                     Spacer()
@@ -163,6 +184,7 @@ struct StoryboardView: View {
     private func card(index: Int, first: Bool, last: Bool) -> some View {
         let panel = editor.project.panels[index]
         let recordingThis = editor.recorder.isRecording && editor.sceneRecording == nil && editor.selected == index
+        let countingThis = editor.countdown != nil && editor.countingScene == nil && editor.selected == index
         let playingThis = editor.playback.isPlaying && editor.selected == index
         return VStack(alignment: .leading, spacing: 0) {
             Button {
@@ -179,6 +201,16 @@ struct StoryboardView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open panel \(editor.project.label(forPanelAt: index)) in Quick")
+            .draggable(panel.id.uuidString) {
+                ZStack {
+                    Color.white
+                    if let first = panel.frames.first, let thumbnail = editor.thumbnails[first.id] {
+                        Image(uiImage: thumbnail).resizable().scaledToFit()
+                    }
+                }
+                .frame(width: 160, height: 160 * editor.canvasSize.height / editor.canvasSize.width)
+                .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: 2))
+            }
             Divider()
             VStack(alignment: .leading, spacing: 8) {
                 TextField("What happens here", text: Binding(get: { panel.text }, set: { editor.setText($0, at: index) }), axis: .vertical)
@@ -193,8 +225,8 @@ struct StoryboardView: View {
                     .lineLimit(1)
                     .fixedSize()
                 let buttons = HStack(spacing: 6) {
-                    if recordingThis {
-                        Button("Stop  \(TimeText.short(editor.recorder.elapsed))") { Task { await editor.toggleRecording(at: index) } }
+                    if recordingThis || countingThis {
+                        Button(recordingThis ? "Stop  \(TimeText.short(editor.recorder.elapsed))" : "Starting in \(editor.countdown ?? 1)") { Task { await editor.toggleRecording(at: index) } }
                             .buttonStyle(FlatButtonStyle(kind: .dark, height: 36, fontSize: 13))
                     } else if panel.voiceDuration != nil {
                         Button(playingThis ? "Stop" : "Play voice") { editor.playVoice(at: index) }
@@ -203,7 +235,7 @@ struct StoryboardView: View {
                     } else {
                         Button("Record") { Task { await editor.toggleRecording(at: index) } }
                             .buttonStyle(FlatButtonStyle(kind: .accent, height: 36, fontSize: 13))
-                            .disabled(editor.recorder.isRecording)
+                            .disabled(editor.recorder.isRecording || editor.countdown != nil)
                     }
                     Menu {
                         Button("Move earlier") { editor.movePanel(at: index, by: -1) }.disabled(first)
@@ -237,12 +269,26 @@ struct StoryboardView: View {
                         buttons
                     }
                 }
+                if recordingThis {
+                    LevelMeter(level: editor.recorder.level)
+                }
             }
             .padding(10)
         }
         .background(Color.white)
-        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(index == editor.selected ? Theme.ink : Theme.line, lineWidth: index == editor.selected ? 2 : 1))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(dropTarget == panel.id ? Theme.accent : (index == editor.selected ? Theme.ink : Theme.line), lineWidth: dropTarget == panel.id ? 4 : (index == editor.selected ? 2 : 1)))
         .clipShape(RoundedRectangle(cornerRadius: 4))
+        .dropDestination(for: String.self) { items, _ in
+            guard let dragged = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+            editor.movePanel(dragged, toPlaceOf: panel.id)
+            return true
+        } isTargeted: { over in
+            if over {
+                dropTarget = panel.id
+            } else if dropTarget == panel.id {
+                dropTarget = nil
+            }
+        }
     }
 
     private func playScene() {
