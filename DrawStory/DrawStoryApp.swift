@@ -7,6 +7,10 @@ struct DrawStoryApp: App {
     @State private var settings = AppSettings()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        BrandFont.register()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -38,10 +42,10 @@ struct RootView: View {
             }
         }
         .background(Theme.ground.ignoresSafeArea())
-        .alert("DrawStory", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+        .alert("DrawStory", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK") {}
         } message: {
-            Text(model.errorMessage ?? "")
+            Text(model.message ?? "")
         }
     }
 }

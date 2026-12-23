@@ -186,7 +186,7 @@ struct VoiceControls: View {
             if let length = editor.currentPanel.voiceDuration {
                 HStack(spacing: 8) {
                     Text("Recorded, \(TimeText.short(length))")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.brand(13, .semibold))
                         .foregroundStyle(Theme.ink)
                     Spacer()
                     Button(editor.playback.isPlaying ? "Stop" : "Play") { editor.playVoice() }
@@ -224,7 +224,7 @@ struct PictureSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Picture as a frame")
-                .font(.system(size: 22, weight: .bold))
+                .font(.brand(22, .bold))
                 .foregroundStyle(Theme.ink)
             SectionLabel("Use it as")
             HStack(spacing: 6) {
@@ -234,7 +234,7 @@ struct PictureSheet: View {
                     .buttonStyle(FlatButtonStyle(kind: use == .guide ? .dark : .plain, fill: true))
             }
             Text(use == .picture ? "The picture is part of the video. You can still draw on top of it." : "The picture shows faintly while you draw and is left out of the video.")
-                .font(.system(size: 13))
+                .font(.brand(13))
                 .foregroundStyle(Theme.mute)
 
             Button(cameraAvailable ? "Take photo" : "Take photo (this device has no camera)") { cameraShown = true }
@@ -247,13 +247,13 @@ struct PictureSheet: View {
             .disabled(loading)
 
             Text("A picture goes on the open frame when that frame is empty. Otherwise it goes on a new frame after it, so one photo after another makes stop motion. Keep the iPad still between photos: a stand, or leaned against books.")
-                .font(.system(size: 13))
+                .font(.brand(13))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
             if let problem {
                 Text(problem)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.accent)
+                    .font(.brand(13))
+                    .foregroundStyle(Theme.attention)
             }
             Spacer(minLength: 0)
             Button("Done") { dismiss() }

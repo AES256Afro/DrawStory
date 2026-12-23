@@ -52,15 +52,16 @@ struct QuickView: View {
                                         Image(uiImage: thumbnail).resizable().scaledToFit()
                                     }
                                 }
-                                .frame(width: 120, height: 67.5)
+                                .frame(minWidth: 120, maxWidth: .infinity)
+                                .frame(height: 67.5)
                                 Text(label(index: index, panel: panel))
-                                    .font(.system(size: 12))
+                                    .font(.brand(12))
                                     .foregroundStyle(Theme.ink)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 4)
                             }
                             .background(Color.white)
-                            .overlay(Rectangle().strokeBorder(index == editor.selected ? Theme.accent : Theme.line, lineWidth: 2))
+                            .overlay(Rectangle().strokeBorder(index == editor.selected ? Theme.ink : Theme.line, lineWidth: 2))
                         }
                         .buttonStyle(.plain)
                         .id(panel.id)
@@ -107,7 +108,7 @@ struct QuickView: View {
             .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
             if editor.currentPanel.frames.count > 1 {
                 Text("This panel is an animation of \(editor.currentPanel.frames.count) frames. Quick shows frame \(editor.selectedFrame + 1); the Draw tab has them all.")
-                    .font(.system(size: 13))
+                    .font(.brand(13))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
             }

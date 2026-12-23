@@ -63,7 +63,7 @@ struct ScriptView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text("Script")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.brand(20, .bold))
                     .foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 Button(workingAll ? "Working" : "Turn every voice into text") { transcribeAll() }
@@ -81,7 +81,7 @@ struct ScriptView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(editor.project.scenes.enumerated()), id: \.element.id) { number, scene in
                         Text("\(number + 1)  \(scene.title)".uppercased())
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.brand(13, .bold))
                             .foregroundStyle(Theme.ink)
                             .padding(.top, number == 0 ? 0 : 10)
                         ForEach(editor.project.panelIndices(in: scene.id), id: \.self) { index in
@@ -89,7 +89,7 @@ struct ScriptView: View {
                         }
                     }
                     Text("Import takes a text file and makes a new scene with one panel for each paragraph. Turning a voice into text happens on this iPad and replaces the panel's text.")
-                        .font(.system(size: 12))
+                        .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                         .padding(.top, 8)
                 }
@@ -108,7 +108,7 @@ struct ScriptView: View {
         let panel = editor.project.panels[index]
         return HStack(alignment: .top, spacing: 10) {
             Text(editor.project.label(forPanelAt: index))
-                .font(.system(size: 13, weight: .semibold))
+                .font(.brand(13, .semibold))
                 .foregroundStyle(Theme.mute)
                 .frame(width: 40, alignment: .leading)
                 .padding(.top, 10)
@@ -192,7 +192,7 @@ struct CardsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
                     Text("Title and end cards")
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.brand(20, .bold))
                         .foregroundStyle(Theme.ink)
                     Spacer(minLength: 8)
                     Button("Back to panels") { editor.tab = .storyboard }
@@ -203,7 +203,7 @@ struct CardsView: View {
                     card(name: "End card", hint: "Shown after the last panel.", card: editor.project.endCard, titlePlaceholder: "The end") { editor.setEndCard($0) }
                 }
                 Text("Cards are plain type on a white page. They are left out when you play a single scene or panel.")
-                    .font(.system(size: 12))
+                    .font(.brand(12))
                     .foregroundStyle(Theme.mute)
             }
             .padding(.horizontal, 20)
@@ -232,12 +232,12 @@ struct CardsView: View {
                 .overlay {
                     VStack(spacing: 10) {
                         Text(card.text.isEmpty ? " " : card.text)
-                            .font(.system(size: 26, weight: .bold))
+                            .font(.brand(26, .bold))
                             .foregroundStyle(Theme.ink)
                             .multilineTextAlignment(.center)
                         if !card.secondLine.isEmpty {
                             Text(card.secondLine)
-                                .font(.system(size: 13))
+                                .font(.brand(13))
                                 .foregroundStyle(Theme.ink)
                                 .multilineTextAlignment(.center)
                         }
@@ -262,7 +262,7 @@ struct CardsView: View {
                     .disabled(card.seconds >= 10)
             }
             Text(hint)
-                .font(.system(size: 12))
+                .font(.brand(12))
                 .foregroundStyle(Theme.mute)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

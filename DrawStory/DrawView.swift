@@ -53,13 +53,13 @@ struct DrawView: View {
                                 }
                                 .frame(width: 120, height: 67.5)
                                 Text("\(index + 1) · held \(frame.hold)")
-                                    .font(.system(size: 12))
+                                    .font(.brand(12))
                                     .foregroundStyle(Theme.ink)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 4)
                             }
                             .background(Color.white)
-                            .overlay(Rectangle().strokeBorder(index == editor.selectedFrame ? Theme.accent : Theme.line, lineWidth: 2))
+                            .overlay(Rectangle().strokeBorder(index == editor.selectedFrame ? Theme.ink : Theme.line, lineWidth: 2))
                         }
                         .buttonStyle(.plain)
                         .id(frame.id)
@@ -97,7 +97,7 @@ struct DrawView: View {
                     .disabled(frame.hold >= EditorModel.maxHold)
             }
             Text(timing(frame: frame, count: frames.count))
-                .font(.system(size: 13))
+                .font(.brand(13))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
 

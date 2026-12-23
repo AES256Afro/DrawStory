@@ -81,10 +81,10 @@ struct MixView: View {
         let rect = CGRect(x: unit.minX * size.width, y: unit.minY * size.height, width: unit.width * size.width, height: unit.height * size.height).insetBy(dx: 2, dy: 2)
         return ZStack(alignment: .topLeading) {
             Rectangle()
-                .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: dashed ? [8, 6] : []))
+                .strokeBorder(Theme.attention, style: StrokeStyle(lineWidth: 2, dash: dashed ? [8, 6] : []))
             Text(label)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Theme.accent)
+                .font(.brand(12, .bold))
+                .foregroundStyle(Theme.attention)
                 .padding(4)
                 .background(Color.white)
                 .padding(4)
@@ -147,7 +147,7 @@ struct MixView: View {
                 .accessibilityLabel("Add a sound file to panel \(editor.project.label(forPanelAt: editor.selected))")
                 Spacer(minLength: 4)
                 Text(TimeText.short(total))
-                    .font(.system(size: 13))
+                    .font(.brand(13))
                     .foregroundStyle(Theme.mute)
             }
             if editor.microphoneDenied {
@@ -166,7 +166,7 @@ struct MixView: View {
     private func row(_ name: String, _ blocks: [Block], total: Double) -> some View {
         HStack(spacing: 8) {
             Text(name.uppercased())
-                .font(.system(size: 11, weight: .bold))
+                .font(.brand(11, .bold))
                 .foregroundStyle(Theme.mute)
                 .frame(width: 56, alignment: .leading)
             GeometryReader { geo in
@@ -178,13 +178,13 @@ struct MixView: View {
                             if let panel = block.panel { editor.select(panel) }
                         } label: {
                             Text(block.title)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.brand(11, .semibold))
                                 .foregroundStyle(block.text)
                                 .lineLimit(1)
                                 .padding(.horizontal, 4)
                                 .frame(width: width, height: geo.size.height, alignment: .leading)
                                 .background(block.color)
-                                .overlay(Rectangle().strokeBorder(block.outlined ? Theme.accent : Color.white, lineWidth: block.outlined ? 2 : 1))
+                                .overlay(Rectangle().strokeBorder(block.outlined ? Theme.ink : Color.white, lineWidth: block.outlined ? 2 : 1))
                         }
                         .buttonStyle(.plain)
                         .allowsHitTesting(block.panel != nil)
@@ -205,7 +205,7 @@ struct MixView: View {
         let kept = kept
         return VStack(alignment: .leading, spacing: 10) {
                 Text("Panel \(editor.project.label(forPanelAt: editor.selected))")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.brand(15, .bold))
                     .foregroundStyle(Theme.ink)
                 SectionLabel("Voice")
                 HStack(spacing: 6) {
@@ -215,14 +215,14 @@ struct MixView: View {
                     }
                 }
                 Text(panel.voiceDuration.map { "Recorded, \(TimeText.short($0)). Record or change it in Quick or Storyboard." } ?? "No voice on this panel yet. Record one in Quick or Storyboard.")
-                    .font(.system(size: 12))
+                    .font(.brand(12))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
 
                 SectionLabel("Sounds on this panel").padding(.top, 4)
                 if panel.sounds.isEmpty {
                     Text("None. Record a sound or add a sound file (MP3, WAV, M4A), and it starts with this panel.")
-                        .font(.system(size: 12))
+                        .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -238,7 +238,7 @@ struct MixView: View {
                     }
                 }
                 Text("The picture stays flat. The move runs for the length of the panel.")
-                    .font(.system(size: 12))
+                    .font(.brand(12))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -249,7 +249,7 @@ struct MixView: View {
                 SectionLabel("Music for the whole video").padding(.top, 4)
                 if let music = editor.project.music {
                     Text("\(music.name), \(TimeText.short(music.duration)), volume \(Int((music.volume * 100).rounded()))%")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.brand(13, .semibold))
                         .foregroundStyle(Theme.ink)
                     HStack(spacing: 6) {
                         Button("Quieter") { editor.changeMusicVolume(by: -0.1) }
@@ -261,7 +261,7 @@ struct MixView: View {
                     }
                 } else {
                     Text("None yet. Music repeats to the end of the video and gets quieter while a voice plays.")
-                        .font(.system(size: 12))
+                        .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -281,10 +281,10 @@ struct MixView: View {
     private func soundControls(_ sound: SoundClip, kept: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("\(sound.name), \(TimeText.short(sound.duration))")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.brand(13, .semibold))
                 .foregroundStyle(Theme.ink)
             Text("Starts \(String(format: "%.2f", sound.offset)) s into the panel, volume \(Int((sound.volume * 100).rounded()))%")
-                .font(.system(size: 12))
+                .font(.brand(12))
                 .foregroundStyle(Theme.mute)
             // Two to a row: the side column is 300 points wide and four labels do not fit across it.
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {

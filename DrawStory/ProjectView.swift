@@ -39,7 +39,7 @@ struct ProjectView: View {
             Button("Projects") { app.closeEditor() }
                 .buttonStyle(FlatButtonStyle(height: 36))
             TextField("Title", text: Binding(get: { editor.project.title }, set: { editor.setTitle($0) }))
-                .font(.system(size: 16, weight: .semibold))
+                .font(.brand(16, .semibold))
                 .foregroundStyle(Theme.ink)
                 .textFieldStyle(.plain)
                 .frame(minWidth: 60, maxWidth: 260)
@@ -49,14 +49,14 @@ struct ProjectView: View {
                 ForEach(AppTab.bar, id: \.self) { tab in
                     Button { choose(tab) } label: {
                         Text(tab.rawValue)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.brand(15, .semibold))
                             .foregroundStyle(editor.barTab == tab ? Theme.ink : Theme.mute)
                             .lineLimit(1)
                             .fixedSize()
                             .padding(.horizontal, 12)
                             .frame(height: 52)
                             .overlay(alignment: .bottom) {
-                                Rectangle().fill(editor.barTab == tab ? Theme.accent : Color.clear).frame(height: 3)
+                                Rectangle().fill(editor.barTab == tab ? Theme.accent : Color.clear).frame(height: 4)
                             }
                             .contentShape(Rectangle())
                     }
@@ -68,7 +68,7 @@ struct ProjectView: View {
             // Shown whole or not at all: with five tabs an upright iPad has no room for it.
             ViewThatFits(in: .horizontal) {
                 Text(summary)
-                    .font(.system(size: 13))
+                    .font(.brand(13))
                     .foregroundStyle(Theme.mute)
                     .fixedSize()
                 Color.clear.frame(width: 0, height: 0)
@@ -98,16 +98,16 @@ struct MicrophoneHelp: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Microphone access is off for DrawStory.")
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.accent)
+                .font(.brand(13))
+                .foregroundStyle(Theme.attention)
             if let settings = URL(string: UIApplication.openSettingsURLString) {
                 Link("Open Settings, then turn on Microphone", destination: settings)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.brand(14, .semibold))
                     .frame(minHeight: 44, alignment: .leading)
             }
             // Settings does not always open on the app's own page.
             Text("If Settings opens somewhere else: Apps, DrawStory, Microphone.")
-                .font(.system(size: 13))
+                .font(.brand(13))
                 .foregroundStyle(Theme.mute)
         }
     }
@@ -137,7 +137,7 @@ struct CheckBox: View {
                         }
                     }
                 Text(label)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.brand(14, .semibold))
                     .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.leading)
             }
@@ -155,7 +155,7 @@ extension View {
     /// A bordered text box in the app's flat style.
     func fieldBox() -> some View {
         self
-            .font(.system(size: 14))
+            .font(.brand(14))
             .foregroundStyle(Theme.ink)
             .textFieldStyle(.plain)
             .padding(.horizontal, 10)

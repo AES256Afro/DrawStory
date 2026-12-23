@@ -65,6 +65,8 @@ final class EditorModel: Identifiable {
     private(set) var soundRecording = false
     /// Cut-out pictures by cut-out id.
     private(set) var cutoutImages: [UUID: UIImage] = [:]
+    /// True once the open frame's drawing has been saved since it was opened. Leaving it then keeps a version.
+    private var savedSinceLoad = false
     /// Counts changes to the open frame's history, so lists of it refresh.
     private(set) var historyChanges = 0
     var tab: AppTab = .quick
@@ -148,7 +150,8 @@ final class EditorModel: Identifiable {
     /// `token` names the drawing the canvas was showing. A change that arrives after the model has moved to
     /// another frame, but before the canvas has caught up, belongs to the old frame and must not be saved into the new one.
     func drawingChanged(_ new: PKDrawing, token: UUID) {
-        guard token == drawingToken else { return }
+        // PencilKit also reports after the canvas was handed a drawing. That is not an edit and must not cause a save.
+        guard token == drawingToken, new != drawing else { return }
         drawing = new
         dirty = true
         saveTask?.cancel()
@@ -185,6 +188,7 @@ final class EditorModel: Identifiable {
         }
         guard dirty else { return }
         dirty = false
+        savedSinceLoad = true
         let frame = currentFrame
         do {
             try FileManager.default.createDirectory(at: store.panelsDirectory(project.id), withIntermediateDirectories: true)
@@ -208,7 +212,9 @@ final class EditorModel: Identifiable {
     /// Saves the open frame and keeps a copy of its drawing in the frame's history. Called when moving away from it.
     private func leave() {
         saveNow()
-        guard !drawing.strokes.isEmpty else { return }
+        // Only when the frame was changed while it was open: looking at a frame must not use up its 10 versions.
+        guard savedSinceLoad, !drawing.strokes.isEmpty else { return }
+        savedSinceLoad = false
         try? store.addSnapshot(project: project.id, frame: currentFrame.id, drawing: drawing.dataRepresentation())
         historyChanges += 1
     }
@@ -241,15 +247,25 @@ final class EditorModel: Identifiable {
         }
     }
 
+    /// The same strokes as a drawing with a new identity.
+    /// PencilKit treats two drawings with one identity as versions of one document: handed the second, the canvas
+    /// puts back the strokes drawn in it since the first. Frames made with "Copy previous" or Duplicate, and the
+    /// earlier versions of a frame, share an identity on disk, so the next stroke after switching between them
+    /// brought the other frame's strokes along. A drawing is therefore never shown with the identity it was read with.
+    private static func fresh(_ drawing: PKDrawing) -> PKDrawing {
+        PKDrawing(strokes: drawing.strokes)
+    }
+
     private func loadCurrent() {
         selectedFrame = min(max(selectedFrame, 0), currentPanel.frames.count - 1)
         let frame = currentFrame
         if let data = try? Data(contentsOf: store.drawingURL(project: project.id, panel: frame.id)), let loaded = try? PKDrawing(data: data) {
-            drawing = loaded
+            drawing = Self.fresh(loaded)
         } else {
             drawing = PKDrawing()
         }
         dirty = false
+        savedSinceLoad = false
         drawingToken = UUID()
         photoImage = frame.photo == nil ? nil : UIImage(contentsOfFile: store.photoURL(project: project.id, frame: frame.id).path)
         refreshOnion()
@@ -311,7 +327,7 @@ final class EditorModel: Identifiable {
             message = "The previous panel has no drawing to copy."
             return
         }
-        drawing = copy
+        drawing = Self.fresh(copy)
         drawingToken = UUID()
         dirty = true
         saveNow()
@@ -971,7 +987,7 @@ final class EditorModel: Identifiable {
             return
         }
         leave()
-        drawing = earlier
+        drawing = Self.fresh(earlier)
         drawingToken = UUID()
         dirty = true
         saveNow()
@@ -1045,6 +1061,43 @@ final class EditorModel: Identifiable {
         pause()
         let url = store.exportURL(title: project.title)
         try await VideoExporter().export(project: project, store: store, to: url)
+        return url
+    }
+
+    /// The longest GIF the app makes, in seconds. The system's GIF writer keeps every picture in memory until the
+    /// file is finished, about 0.9 MB each at 480 pixels wide (measured: 550 MB for 60 seconds), so a long one
+    /// could run the iPad out of memory.
+    nonisolated static let gifLimit: Double = 30
+
+    struct GIFTooLong: LocalizedError {
+        var seconds: Double
+        var errorDescription: String? {
+            "A GIF can be at most \(TimeText.short(EditorModel.gifLimit)) long and this would be \(TimeText.short(seconds)). Make a GIF of one scene, or export the video."
+        }
+    }
+
+    /// An animated GIF in Exports: the whole video, or one scene. A GIF has no sound.
+    func exportGIF(scene: UUID?) async throws -> URL {
+        pause()
+        var name = project.title
+        var source = project
+        if let scene, let found = project.scenes.first(where: { $0.id == scene }) {
+            name += " " + found.title
+            source = project.onlyScene(scene)
+        }
+        guard source.totalDuration <= Self.gifLimit else {
+            throw GIFTooLong(seconds: source.totalDuration)
+        }
+        let url = store.exportURL(title: name, fileExtension: "gif")
+        try await GIFExporter().export(project: source, store: store, to: url)
+        return url
+    }
+
+    /// A PNG of the open frame in Exports, as the video shows it when the panel starts.
+    func exportStill() throws -> URL {
+        pause()
+        let url = store.exportURL(title: "\(project.title) panel \(project.label(forPanelAt: selected))", fileExtension: "png")
+        try StillExporter.export(project: project, store: store, panel: selected, frame: selectedFrame, caption: project.showCaptions, to: url)
         return url
     }
 

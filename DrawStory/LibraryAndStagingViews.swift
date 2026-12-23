@@ -17,7 +17,7 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         Text("Library")
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.brand(20, .bold))
                             .foregroundStyle(Theme.ink)
                         Spacer(minLength: 8)
                         Button("Back to \(editor.libraryReturn.rawValue)") { editor.tab = editor.libraryReturn }
@@ -33,12 +33,12 @@ struct LibraryView: View {
                             .disabled(editor.currentIsEmpty)
                     }
                     Text(editor.currentIsEmpty ? "The open frame (panel \(editor.project.label(forPanelAt: editor.selected)), frame \(editor.selectedFrame + 1)) has no drawing to save." : "Saves the drawing on panel \(editor.project.label(forPanelAt: editor.selected)), frame \(editor.selectedFrame + 1), cut to its edges.")
-                        .font(.system(size: 12))
+                        .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                     if library.index.stamps.isEmpty {
                         Text("No stamps yet. Draw a character or a prop on its own frame, then save it here. A stamp can be placed on any frame of any project, or laid over a panel as a cut-out in Staging.")
-                            .font(.system(size: 13))
+                            .font(.brand(13))
                             .foregroundStyle(Theme.mute)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -50,7 +50,7 @@ struct LibraryView: View {
                     SectionLabel("Sounds").padding(.top, 6)
                     if library.index.sounds.isEmpty {
                         Text("No sounds yet. In Mix, \"Keep in library\" on a sound puts it here for other projects.")
-                            .font(.system(size: 13))
+                            .font(.brand(13))
                             .foregroundStyle(Theme.mute)
                     }
                     ForEach(library.index.sounds) { sound in
@@ -99,7 +99,7 @@ struct LibraryView: View {
             Divider()
             VStack(alignment: .leading, spacing: 6) {
                 Text(stamp.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.brand(13, .semibold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 Button("Place on this frame") {
@@ -125,7 +125,7 @@ struct LibraryView: View {
     private func soundRow(_ sound: LibrarySound) -> some View {
         HStack(spacing: 8) {
             Text("\(sound.name), \(TimeText.short(sound.duration))")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.brand(13, .semibold))
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(editor.playback.isPlaying ? "Stop" : "Play") { editor.playSound(file: library.store.soundURL(sound.id)) }
@@ -155,19 +155,19 @@ struct LibraryView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel("Earlier versions of this frame")
-                Text("Panel \(editor.project.label(forPanelAt: editor.selected)), frame \(editor.selectedFrame + 1). A version is kept each time you leave the frame, up to 10.")
-                    .font(.system(size: 12))
+                Text("Panel \(editor.project.label(forPanelAt: editor.selected)), frame \(editor.selectedFrame + 1). A version is kept each time you leave the frame after changing it, up to 10.")
+                    .font(.brand(12))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
                 if snapshots.isEmpty {
                     Text("None yet.")
-                        .font(.system(size: 13))
+                        .font(.brand(13))
                         .foregroundStyle(Theme.mute)
                 }
                 ForEach(snapshots) { snapshot in
                     HStack(spacing: 8) {
                         Text(snapshot.date.formatted(date: .abbreviated, time: .standard))
-                            .font(.system(size: 13))
+                            .font(.brand(13))
                             .foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Restore") {
@@ -270,7 +270,7 @@ struct StagingView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("Staging: panel \(editor.project.label(forPanelAt: editor.selected))")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.brand(20, .bold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -283,7 +283,7 @@ struct StagingView: View {
             }
             stage(chosen: chosen, dragging: dragging)
             Text("Drag a cut-out to place it. When it slides, drag the dashed copy to where it ends up. Cut-outs sit on top of the panel's drawing.")
-                .font(.system(size: 12))
+                .font(.brand(12))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -300,19 +300,19 @@ struct StagingView: View {
                 SectionLabel("On this panel")
                 if editor.currentPanel.cutouts.isEmpty {
                     Text("Nothing yet.")
-                        .font(.system(size: 13))
+                        .font(.brand(13))
                         .foregroundStyle(Theme.mute)
                 }
                 ForEach(editor.currentPanel.cutouts) { cutout in
                     Button { self.chosen = cutout.id } label: {
                         HStack {
                             Text(cutout.name)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.brand(13, .semibold))
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(1)
                             Spacer(minLength: 4)
                             Text(cutout.moves ? "slides" : "still")
-                                .font(.system(size: 12))
+                                .font(.brand(12))
                                 .foregroundStyle(Theme.mute)
                         }
                         .padding(.horizontal, 10)
@@ -326,7 +326,7 @@ struct StagingView: View {
                 SectionLabel("Add from the library").padding(.top, 6)
                 if library.index.stamps.isEmpty {
                     Text("The library has no stamps. Save a drawing as a stamp first: Draw, Stamps and history.")
-                        .font(.system(size: 12))
+                        .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Open the library") { editor.openLibrary(from: .staging) }
@@ -347,7 +347,7 @@ struct StagingView: View {
                             .frame(width: 44, height: 44)
                             .overlay(Rectangle().strokeBorder(Theme.line, lineWidth: 1))
                             Text(stamp.name)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.brand(13, .semibold))
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(1)
                             Spacer(minLength: 0)
@@ -410,7 +410,7 @@ struct StagingView: View {
                     .opacity(end ? 0.35 : 1)
             }
             Rectangle()
-                .strokeBorder(isChosen ? Theme.accent : Color.clear, style: StrokeStyle(lineWidth: 2, dash: end ? [6, 5] : []))
+                .strokeBorder(isChosen ? Theme.attention : Color.clear, style: StrokeStyle(lineWidth: 2, dash: end ? [6, 5] : []))
         }
         .frame(width: width, height: height)
         .contentShape(Rectangle())
@@ -450,7 +450,7 @@ struct StagingView: View {
                 if let cutout = selected {
                     SectionLabel(cutout.name)
                     Text("Size \(Int((cutout.scale * 100).rounded()))%")
-                        .font(.system(size: 12))
+                        .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                     HStack(spacing: 6) {
                         Button("Smaller") { editor.updateCutout(cutout.id) { $0.scale = ($0.scale - 0.1) } }
@@ -481,7 +481,7 @@ struct StagingView: View {
                         .buttonStyle(FlatButtonStyle(kind: cutout.moves ? .dark : .plain, fontSize: 13, fill: true))
                     }
                     Text(cutout.moves ? "It moves in a straight line from its place to the dashed copy, over the length of the panel (\(TimeText.short(editor.project.duration(of: editor.currentPanel))))." : "It stays where it is for the whole panel.")
-                        .font(.system(size: 12))
+                        .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Remove from this panel") {
@@ -493,7 +493,7 @@ struct StagingView: View {
                 } else {
                     SectionLabel("Cut-out")
                     Text("Pick a cut-out on the picture or in the list to change its size, turn it round, or make it slide.")
-                        .font(.system(size: 13))
+                        .font(.brand(13))
                         .foregroundStyle(Theme.mute)
                         .fixedSize(horizontal: false, vertical: true)
                 }

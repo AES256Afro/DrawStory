@@ -2,16 +2,32 @@
 
 iPad app for making short drawn stories: draw a panel, record a voice for it, go to the next panel, play it all, export an MP4.
 
-Version 0.4.0 has five tabs: Quick, Storyboard, Draw, Mix and Export. Script, the title and end cards and Staging open from Storyboard. The library opens from Quick, Draw and Mix.
+Version 0.5.0 has five tabs: Quick, Storyboard, Draw, Mix and Export. Script, the title and end cards and Staging open from Storyboard. The library opens from Quick, Draw and Mix.
+
+## Screenshots
+
+Taken in the iPad Pro 11-inch simulator with a four-panel sample project. The sample's voices and sounds are recordings of a silent room.
+
+| | |
+|---|---|
+| ![Start screen with four templates, the project list and settings](docs/screenshots/start.png)<br>Start: templates, projects, settings, backups | ![Quick screen with a drawing, the panel strip and the Record voice button](docs/screenshots/quick.png)<br>Quick: draw a panel, record its voice, next panel |
+| ![Storyboard screen with four panel cards and their text](docs/screenshots/storyboard.png)<br>Storyboard: scenes, panel text, a voice per panel | ![Draw screen with a strip of three frames](docs/screenshots/draw.png)<br>Draw: several frames in one panel |
+| ![Mix screen with tracks for panels, voices, sounds and music](docs/screenshots/mix.png)<br>Mix: sounds, music, pan and zoom | ![Staging screen with two cut-outs and their end positions](docs/screenshots/staging.png)<br>Staging: cut-outs that slide across a panel |
+| ![Library screen with two stamps, one sound and earlier versions of a frame](docs/screenshots/library.png)<br>Library: stamps, sounds, earlier versions of a frame | ![Export screen with the destinations and other formats](docs/screenshots/export.png)<br>Export: Files, YouTube, Discord, Bluesky, GIF, picture |
+
+The sample project as the app's own GIF export wrote it (480 pixels wide, no sound):
+
+![The sample project as an animated GIF: a kid flies a kite on a hill, the wind picks up, and the kite carries the kid away](docs/screenshots/kite-day.gif)
 
 From the mock-ups, these are not built: text and speech bubbles on a drawing, the cut guide for tall video, a loop range, the reference picture, and mouth flap.
 
-## What 0.4.0 does
+## What 0.5.0 does
 
 Start:
 
 - Four templates for a new project: Blank (one wide panel), Four-panel gag, 15-second short (1080 x 1920, five panels of 3 seconds), Stop motion (8 steps a second). A template sets the shape, the number of panels and the timing; all of it can be changed afterwards.
 - Settings for every project on the iPad: drawing hand (left-handed puts the controls on the left of Quick, Draw, Mix and Staging), two-finger tap to undo and three-finger tap to redo, and "Only the Apple Pencil draws".
+- Backups: "Back up" on a project copies its whole folder to a place picked in the Files app (iCloud Drive, another app's storage such as Google Drive when that app offers folders there, a server added in Files). "Open a backup" brings such a folder back as a project and never replaces one that is already there. A backup is plain files, readable without the app. There is no automatic sync yet.
 
 Quick:
 
@@ -73,6 +89,7 @@ Export:
 - Always saves an H.264 MP4 at the project's size (1920 x 1080, or 1080 x 1920 for the tall template), 30 frames per second, with one AAC sound track, to `Exports`.
 - Optional posting, each only when ticked: YouTube, Discord (any number of saved channels), Bluesky. The Options button of each service shows how to set it up, with links.
 - "Share to another app" opens the share sheet for everything else (Facebook, X, Messages).
+- Other formats, saved to `Exports`: an animated GIF of the whole video or of one scene (480 pixels wide, 10 pictures a second, no sound, at most 30 seconds because the system's GIF writer keeps every picture in memory), and a PNG picture of the selected panel's open frame at full size.
 - A history of exports and posts for the project, with links to the posts.
 
 ## Posting setup
@@ -87,13 +104,21 @@ Secrets are kept in the device keychain, not in project files.
 
 Limits taken from each service's documentation on 2026-12-22: Discord refuses a file over 20 MiB unless the server is boosted; Bluesky text is at most 300 characters; a YouTube title is at most 100 characters, and one Google Cloud project may upload 100 videos a day.
 
+## Look
+
+- Colors: yellow `#F2B705` for fills only (on white it is too faint for text or thin lines), near-black `#16181D` for text and selection, a dark amber `#7A5600` for warnings and for overlays on the white page, a warm gray `#F5F5F1` ground. They are in `DrawStory/Theme.swift`.
+- Typeface: Space Grotesk, bundled as `DrawStory/Fonts/SpaceGrotesk.ttf` under the SIL Open Font License 1.1. The license text is next to it in `SpaceGrotesk-OFL.txt`. The file came from [google/fonts, ofl/spacegrotesk](https://github.com/google/fonts/tree/main/ofl/spacegrotesk).
+- Exported videos, GIFs and pictures carry none of this: no logo, no watermark.
+
 ## Layout
 
 | Path | What |
 |---|---|
-| `Core/` | Swift package `DrawStoryCore`: project files, scenes, timing, templates, voice effect, splitting a scene take, the shared library, frame history, video export with the sound mix, pan and zoom and cut-outs, and the Discord, Bluesky and YouTube clients. No UI. Has the 40 tests. |
+| `Core/` | Swift package `DrawStoryCore`: project files, scenes, timing, templates, voice effect, splitting a scene take, the shared library, frame history, video export with the sound mix, pan and zoom and cut-outs, still pictures, GIFs, backup folders, and the Discord, Bluesky and YouTube clients. No UI. Has the 53 tests. |
 | `DrawStory/` | The SwiftUI app. |
 | `project.yml` | XcodeGen spec. `DrawStory.xcodeproj` is generated from it. |
+| `tools/make-icon.swift` | Draws the app icon and the Start screen mark. |
+| `docs/screenshots/` | The pictures in this README. |
 
 ## Where the app keeps files
 
@@ -144,6 +169,32 @@ In Xcode pick the destination "My Mac (Mac Catalyst)" and press Run. This is the
 5. Turn on Developer Mode on the iPad: Settings, Privacy & Security, Developer Mode. Apple's steps: [Enabling Developer Mode on a device](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device).
 6. Pick the iPad as the destination in Xcode and press Run. Apple's walkthrough: [Running your app on simulated or physical devices](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices).
 7. The first time, the iPad may refuse to open the app until you trust the developer: Settings, General, VPN & Device Management, your Apple Account, Trust.
+
+## Release through the App Store
+
+Already in the project:
+
+- The app icon in `DrawStory/Assets.xcassets`: a yellow comic panel with a speech tail, holding a pen line that turns into sound bars. `tools/make-icon.swift` draws it (1024 x 1024, no transparency) and the small mark on the Start screen.
+- A privacy manifest, `DrawStory/PrivacyInfo.xcprivacy`: no tracking, no data collected, and the two reasons Apple asks for (`CA92.1` for the app's own settings, `C617.1` for reading the size of files in its own folder).
+- `ITSAppUsesNonExemptEncryption` set to NO, because the app only uses the system's HTTPS and hashing.
+
+What only the account holder can do:
+
+1. Join the Apple Developer Program (paid, yearly): [Become a member](https://developer.apple.com/programs/enroll/). A free Apple Account can run the app on your own iPad but cannot upload to the App Store.
+2. Find your Team ID: [developer.apple.com/account](https://developer.apple.com/account), Membership details, Team ID.
+3. Choose a bundle ID you own, written like `com.yourname.drawstory`, and register it: [Identifiers](https://developer.apple.com/account/resources/identifiers/list), the plus button, App IDs, App. Apple's steps: [Register an App ID](https://developer.apple.com/help/account/identifiers/register-an-app-id/).
+4. Put both in `project.yml`: change `PRODUCT_BUNDLE_IDENTIFIER` and add a line `DEVELOPMENT_TEAM: <your Team ID>` next to it, then run `xcodegen generate`. A Google client ID for YouTube belongs to one bundle ID, so make it after this step.
+5. Create the app's record: [App Store Connect, Apps](https://appstoreconnect.apple.com/apps), the plus button, New App, platform iOS, the bundle ID from step 3. Apple's steps: [Add a new app](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/). The name must be free on the App Store; nobody has checked "DrawStory".
+6. In Xcode choose the destination "Any iOS Device (arm64)", then Product, Archive, then Distribute App, App Store Connect. Apple's walkthrough: [Distributing your app for beta testing and releases](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases). Try that build on your own iPad through [TestFlight](https://developer.apple.com/testflight/) before sending it to review.
+7. Fill in the store page: at least one screenshot from a 13-inch iPad ([Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)), a description, a support address, a privacy policy address, the age rating, and the privacy answers ([Manage app privacy](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)). The app sends nothing to its maker; what a person posts goes straight from their iPad to the service they picked.
+8. Submit for review. The rules are the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/).
+
+Open before a public release:
+
+- YouTube posting asks each person for their own Google client ID, and a Google app in testing only works for the test users listed in the Google Cloud console. A store release needs one client ID built into the app and whatever review Google requires for the upload permission.
+- No privacy policy page or support page exists yet.
+- The app has only been run in the iPad simulator, never on a real iPad.
+- Sync through iCloud needs the paid membership too: the iCloud capability is turned on per bundle ID ([Configuring iCloud services](https://developer.apple.com/documentation/xcode/configuring-icloud-services)).
 
 A panel's first frame has the panel's own id.
 

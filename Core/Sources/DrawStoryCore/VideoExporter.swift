@@ -142,7 +142,7 @@ public struct VideoExporter: Sendable {
         for entry in timeline {
             let panel = project.panels[entry.index]
             let caption = project.showCaptions ? panel.text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            let cutoutImages = panel.cutouts.map { FramePainter.image(at: store.cutoutURL(project: project.id, cutout: $0.id)) }
+            let cutoutImages = FramePainter.cutoutImages(of: panel, project: project.id, store: store)
             let moving = panel.isAnimatedStill
             // One frame's pictures are kept at a time: a long stop-motion panel would not fit in memory otherwise.
             var shown = -1
@@ -154,21 +154,14 @@ public struct VideoExporter: Sendable {
                 let time = Double(frame) / rate - entry.start
                 let index = panel.frameIndex(at: time, fps: project.framesPerSecond)
                 if index != shown {
-                    let part = panel.frames[index]
-                    drawing = FramePainter.image(at: store.imageURL(project: project.id, panel: part.id))
-                    photo = part.photo == .picture ? FramePainter.image(at: store.photoURL(project: project.id, frame: part.id)) : nil
+                    (drawing, photo) = FramePainter.pictures(of: panel.frames[index], project: project.id, store: store)
                     shown = index
                     buffer = nil
                 }
                 // A still picture is painted once and reused. A pan, zoom or sliding cut-out needs a new painting for every video frame.
                 if buffer == nil || moving {
                     let done = entry.duration > 0 ? min(max(time / entry.duration, 0), 1) : 0
-                    var placed: [FramePainter.Placed] = []
-                    for (cutout, image) in zip(panel.cutouts, cutoutImages) {
-                        guard let image else { continue }
-                        let center = cutout.center(at: done)
-                        placed.append(FramePainter.Placed(image: image, x: center.x, y: center.y, width: cutout.width * cutout.scale, height: cutout.height * cutout.scale, flipped: cutout.flipped))
-                    }
+                    let placed = FramePainter.placed(panel.cutouts, images: cutoutImages, at: done)
                     buffer = try FramePainter.frame(drawing: drawing, photo: photo, cutouts: placed, visible: panel.motion.visibleRect(at: done), caption: caption, width: width, height: height)
                 }
                 if let buffer {
@@ -416,9 +409,48 @@ enum FramePainter {
         return buffer
     }
 
+    /// A painted frame as a picture, for saving it to a file.
+    static func picture(from buffer: CVPixelBuffer) -> CGImage? {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
+        let height = CVPixelBufferGetHeight(buffer)
+        // The bytes are copied because the buffer's memory may only be read while it is locked.
+        guard let provider = CGDataProvider(data: Data(bytes: base, count: bytesPerRow * height) as CFData) else { return nil }
+        // paint() covers the whole frame with white first, so no pixel is see-through and the picture needs no alpha.
+        let layout = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        return CGImage(width: CVPixelBufferGetWidth(buffer), height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: layout, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+
     static func image(at url: URL) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil), image.width > 0, image.height > 0 else { return nil }
         return image
+    }
+
+    // MARK: Pictures of a panel
+
+    /// A frame's drawing and photo from the project's folder. A photo that is only a guide for drawing is left out.
+    static func pictures(of frame: PanelFrame, project: UUID, store: ProjectStore) -> (drawing: CGImage?, photo: CGImage?) {
+        let drawing = image(at: store.imageURL(project: project, panel: frame.id))
+        let photo = frame.photo == .picture ? image(at: store.photoURL(project: project, frame: frame.id)) : nil
+        return (drawing, photo)
+    }
+
+    /// The pictures of a panel's cut-outs, in the panel's order. nil where the file is missing.
+    static func cutoutImages(of panel: Panel, project: UUID, store: ProjectStore) -> [CGImage?] {
+        panel.cutouts.map { image(at: store.cutoutURL(project: project, cutout: $0.id)) }
+    }
+
+    /// The cut-outs where they are at `progress` through the panel (0 at the start, 1 at the end). A cut-out without a picture is skipped.
+    static func placed(_ cutouts: [Cutout], images: [CGImage?], at progress: Double) -> [Placed] {
+        var placed: [Placed] = []
+        for (cutout, image) in zip(cutouts, images) {
+            guard let image else { continue }
+            let center = cutout.center(at: progress)
+            placed.append(Placed(image: image, x: center.x, y: center.y, width: cutout.width * cutout.scale, height: cutout.height * cutout.scale, flipped: cutout.flipped))
+        }
+        return placed
     }
 
     // MARK: Text

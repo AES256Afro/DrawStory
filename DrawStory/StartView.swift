@@ -1,21 +1,32 @@
 import DrawStoryCore
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// New projects from templates, the projects on this iPad, and the settings that hold for all of them.
 struct StartView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @State private var pendingDelete: StoryProject?
+    @State private var choosingFolder = false
+    /// The project to back up into the folder being chosen. nil means the folder is a backup to open.
+    @State private var backupSource: StoryProject?
 
     private let columns = [GridItem(.adaptive(minimum: 200, maximum: 300), spacing: 14, alignment: .top)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("DrawStory")
-                    .font(.system(size: 17, weight: .bold))
+            HStack(spacing: 10) {
+                Image("Mark")
+                    .resizable()
+                    .frame(width: 30, height: 30)
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .accessibilityHidden(true)
+                // The wordmark: lower case, set tight, "draw" heavy and "story" light.
+                (Text("draw").font(.brand(21, .bold)) + Text("story").font(.brand(21, .regular)))
+                    .tracking(-0.4)
                     .foregroundStyle(Theme.ink)
+                    .accessibilityLabel("DrawStory")
                 Spacer()
             }
             .padding(.horizontal, 20)
@@ -26,7 +37,7 @@ struct StartView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("New project")
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.brand(20, .bold))
                             .foregroundStyle(Theme.ink)
                         LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
                             ForEach(ProjectTemplate.allCases, id: \.self) { template in
@@ -34,13 +45,16 @@ struct StartView: View {
                             }
                         }
                         Text("A template only sets the shape, the number of panels and the timing. All of it can be changed later.")
-                            .font(.system(size: 12))
+                            .font(.brand(12))
                             .foregroundStyle(Theme.mute)
                         if !app.projects.isEmpty {
                             SectionLabel("Projects").padding(.top, 8)
                             LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
                                 ForEach(app.projects) { project in
-                                    ProjectCard(project: project, store: app.store, open: { app.open(project) }, delete: { pendingDelete = project })
+                                    ProjectCard(project: project, store: app.store, open: { app.open(project) }, backUp: {
+                                        backupSource = project
+                                        choosingFolder = true
+                                    }, delete: { pendingDelete = project })
                                 }
                             }
                         }
@@ -64,6 +78,14 @@ struct StartView: View {
             }
             Button("Keep it", role: .cancel) { pendingDelete = nil }
         }
+        .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
+            guard let folder = try? result.get() else { return }
+            if let project = backupSource {
+                app.backUp(project, into: folder)
+            } else {
+                app.restoreBackup(from: folder)
+            }
+        }
     }
 
     private func templateCard(_ template: ProjectTemplate) -> some View {
@@ -76,10 +98,10 @@ struct StartView: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 2) {
                     Text(template.name)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.brand(15, .bold))
                         .foregroundStyle(Theme.ink)
                     Text(template.detail)
-                        .font(.system(size: 12))
+                        .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                         .multilineTextAlignment(.leading)
                 }
@@ -99,7 +121,7 @@ struct StartView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Settings")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.brand(16, .bold))
                     .foregroundStyle(Theme.ink)
                 SectionLabel("Drawing hand")
                 HStack(spacing: 6) {
@@ -122,7 +144,7 @@ struct StartView: View {
                 .background(Theme.ground)
                 .accessibilityLabel(settings.leftHanded ? "Controls on the left, drawing on the right" : "Drawing on the left, controls on the right")
                 Text(settings.leftHanded ? "The controls sit on the left, clear of a left hand that is drawing." : "The controls sit on the right.")
-                    .font(.system(size: 12))
+                    .font(.brand(12))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -134,13 +156,28 @@ struct StartView: View {
                     settings.setPencilOnly(!settings.pencilOnly)
                 }
                 Text("With this on, a finger leaves no marks. Leave it off to draw without a Pencil.")
-                    .font(.system(size: 12))
+                    .font(.brand(12))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
 
                 SectionLabel("Files").padding(.top, 4)
                 Text("Projects and exported videos are in the Files app under \(AppModel.filesLocation).")
-                    .font(.system(size: 12))
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                SectionLabel("Backups").padding(.top, 4)
+                Text("\"Back up\" on a project copies its folder to a place you pick in Files: iCloud Drive, another app's storage such as Google Drive, or a server you have added there. The copy is plain files: the drawings, pictures and sounds.")
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Open a backup") {
+                    backupSource = nil
+                    choosingFolder = true
+                }
+                .buttonStyle(FlatButtonStyle(fontSize: 13, fill: true))
+                Text("Pick the backup's folder. It is added to the projects; nothing here is replaced.")
+                    .font(.brand(12))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -152,7 +189,7 @@ struct StartView: View {
 
     private var diagramDrawing: some View {
         Text("drawing")
-            .font(.system(size: 11))
+            .font(.brand(11))
             .foregroundStyle(Theme.mute)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.white)
@@ -161,7 +198,7 @@ struct StartView: View {
 
     private var diagramControls: some View {
         Text("controls")
-            .font(.system(size: 11))
+            .font(.brand(11))
             .foregroundStyle(Color.white)
             .frame(width: 76)
             .frame(maxHeight: .infinity)
@@ -208,6 +245,7 @@ private struct ProjectCard: View {
     let project: StoryProject
     let store: ProjectStore
     let open: () -> Void
+    let backUp: () -> Void
     let delete: () -> Void
     @State private var thumbnail: UIImage?
 
@@ -225,11 +263,11 @@ private struct ProjectCard: View {
                     Divider()
                     VStack(alignment: .leading, spacing: 2) {
                         Text(project.title)
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.brand(15, .bold))
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                         Text(detail)
-                            .font(.system(size: 12))
+                            .font(.brand(12))
                             .foregroundStyle(Theme.mute)
                     }
                     .padding(.horizontal, 12)
@@ -240,16 +278,29 @@ private struct ProjectCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Open \(project.title)")
             Divider()
-            Button(action: delete) {
-                Text("Delete")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.mute)
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+            HStack(spacing: 0) {
+                Button(action: backUp) {
+                    Text("Back up")
+                        .font(.brand(13, .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back up \(project.title)")
+                Divider().frame(height: 44)
+                Button(action: delete) {
+                    Text("Delete")
+                        .font(.brand(13, .semibold))
+                        .foregroundStyle(Theme.mute)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Delete \(project.title)")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Delete \(project.title)")
         }
         .background(Color.white)
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line, lineWidth: 1))

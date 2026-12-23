@@ -64,7 +64,7 @@ struct ExportView: View {
                     if running {
                         HStack(spacing: 10) {
                             ProgressView()
-                            Text(progress).font(.system(size: 13)).foregroundStyle(Theme.ink)
+                            Text(progress).font(.brand(13)).foregroundStyle(Theme.ink)
                         }
                     }
                     Button(postCount > 0 ? "Export and post" : "Export to Files") {
@@ -84,6 +84,39 @@ struct ExportView: View {
         }
     }
 
+    /// The scene of the selected panel.
+    private var currentScene: StoryScene? {
+        let id = editor.currentPanel.sceneID
+        return editor.project.scenes.first { $0.id == id }
+    }
+
+    private func saveGIF(scene: UUID?) async {
+        running = true
+        progress = "Making the GIF"
+        results = []
+        exported = nil
+        do {
+            let url = try await editor.exportGIF(scene: scene)
+            exported = url
+            results = [ResultLine(service: "GIF", succeeded: true, message: "Saved as \(url.lastPathComponent) in \(AppModel.filesLocation) / Exports.", link: nil)]
+        } catch {
+            results = [ResultLine(service: "GIF", succeeded: false, message: error.localizedDescription, link: nil)]
+        }
+        running = false
+    }
+
+    private func savePicture() {
+        results = []
+        exported = nil
+        do {
+            let url = try editor.exportStill()
+            exported = url
+            results = [ResultLine(service: "Picture", succeeded: true, message: "Saved as \(url.lastPathComponent) in \(AppModel.filesLocation) / Exports.", link: nil)]
+        } catch {
+            results = [ResultLine(service: "Picture", succeeded: false, message: error.localizedDescription, link: nil)]
+        }
+    }
+
     private var postCount: Int {
         (postYouTube ? 1 : 0) + (postBluesky ? 1 : 0) + discordIDs.count
     }
@@ -94,16 +127,16 @@ struct ExportView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Export")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.brand(20, .bold))
                     .foregroundStyle(Theme.ink)
                 Text("MP4, \(editor.project.width) x \(editor.project.height), \(TimeText.short(editor.project.totalDuration))")
-                    .font(.system(size: 13))
+                    .font(.brand(13))
                     .foregroundStyle(Theme.mute)
             }
             SectionLabel("Where")
             ForEach(Destination.allCases, id: \.self) { row($0) }
             Text("Files is always saved. A service is used only when it is ticked.")
-                .font(.system(size: 12))
+                .font(.brand(12))
                 .foregroundStyle(Theme.mute)
             SectionLabel("In the video").padding(.top, 8)
             CheckBox(isOn: editor.project.showCaptions, label: "Each panel's text as a caption") {
@@ -123,28 +156,45 @@ struct ExportView: View {
             Button("Change the cards") { editor.tab = .cards }
                 .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
 
+            SectionLabel("Other formats").padding(.top, 8)
+            HStack(spacing: 8) {
+                Button("GIF of the whole video") { Task { await saveGIF(scene: nil) } }
+                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                if editor.project.scenes.count > 1, let scene = currentScene {
+                    Button("GIF of scene \"\(scene.title)\"") { Task { await saveGIF(scene: scene.id) } }
+                        .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+                }
+                Button("Picture of panel \(editor.project.label(forPanelAt: editor.selected))") { savePicture() }
+                    .buttonStyle(FlatButtonStyle(height: 40, fontSize: 13))
+            }
+            .disabled(running)
+            Text("Saved in \(AppModel.filesLocation) / Exports. A GIF is 480 pixels wide, 10 pictures a second, no sound, at most 30 seconds. The picture is a PNG at full size.")
+                .font(.brand(12))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+
             if !results.isEmpty {
                 SectionLabel("This export").padding(.top, 8)
                 ForEach(results) { line in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.service)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.brand(14, .semibold))
                             .foregroundStyle(Theme.ink)
                         Text(line.message)
-                            .font(.system(size: 13))
-                            .foregroundStyle(line.succeeded ? Theme.ink : Theme.accent)
+                            .font(.brand(13))
+                            .foregroundStyle(line.succeeded ? Theme.ink : Theme.attention)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                         if let link = line.link {
                             Link("Open the post", destination: link)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.brand(13, .semibold))
                                 .frame(minHeight: 32)
                         }
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.white)
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(line.succeeded ? Theme.line : Theme.accent, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(line.succeeded ? Theme.line : Theme.attention, lineWidth: 1))
                 }
                 if let exported {
                     ShareLink(item: exported) {
@@ -159,20 +209,20 @@ struct ExportView: View {
                 ForEach(log.prefix(12)) { record in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(record.date.formatted(date: .abbreviated, time: .shortened))
-                            .font(.system(size: 12))
+                            .font(.brand(12))
                             .foregroundStyle(Theme.mute)
                             .frame(width: 120, alignment: .leading)
                         Text(record.target.isEmpty ? record.service : "\(record.service), \(record.target)")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.brand(13, .semibold))
                             .foregroundStyle(Theme.ink)
                             .frame(width: 100, alignment: .leading)
                         Text(record.message)
-                            .font(.system(size: 13))
-                            .foregroundStyle(record.succeeded ? Theme.ink : Theme.accent)
+                            .font(.brand(13))
+                            .foregroundStyle(record.succeeded ? Theme.ink : Theme.attention)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if let link = record.link {
                             Link("Open", destination: link)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.brand(13, .semibold))
                         }
                     }
                     .padding(.vertical, 6)
@@ -186,7 +236,7 @@ struct ExportView: View {
         HStack(spacing: 12) {
             if destination == .other {
                 Text(destination.rawValue)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.brand(14, .semibold))
                     .foregroundStyle(Theme.ink)
                     .frame(width: 140, alignment: .leading)
                     .frame(minHeight: 44)
@@ -195,8 +245,8 @@ struct ExportView: View {
                     .frame(width: 140, alignment: .leading)
             }
             Text(status(destination))
-                .font(.system(size: 13))
-                .foregroundStyle(needsSetup(destination) ? Theme.accent : Theme.mute)
+                .font(.brand(13))
+                .foregroundStyle(needsSetup(destination) ? Theme.attention : Theme.mute)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Options") {
                 selected = destination
@@ -287,20 +337,20 @@ struct ExportView: View {
             }
             if let formMessage {
                 Text(formMessage)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.accent)
+                    .font(.brand(13))
+                    .foregroundStyle(Theme.attention)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(Theme.mute)
+        Text(text).font(.brand(12)).foregroundStyle(Theme.mute)
     }
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13))
+            .font(.brand(13))
             .foregroundStyle(Theme.mute)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -310,7 +360,7 @@ struct ExportView: View {
             if let url = URL(string: address) {
                 Link(destination: url) {
                     Text(title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.brand(13, .semibold))
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                 }

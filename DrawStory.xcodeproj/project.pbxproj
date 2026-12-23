@@ -12,13 +12,17 @@
 		2577856B7CB095521B29E257 /* LibraryAndStagingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B05D9669CD0F7BCA47E9D91 /* LibraryAndStagingViews.swift */; };
 		410EBE314DAC40FA0C13DB18 /* DrawView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19F25D8538094C103B6345E /* DrawView.swift */; };
 		42D8EF33C9F52713AD3C8A8C /* StartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1336498D1187B4F3745B72E3 /* StartView.swift */; };
+		5775FEE4B01292BAD77692B8 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9C540544D740B2F110FA3606 /* SpaceGrotesk.ttf */; };
 		7BF268079D71C27A7A387967 /* MixView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4556ACC633DD1161761685 /* MixView.swift */; };
 		7C8F4ABF8E003B542037E856 /* CanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06D8CD03C655E7CFFF733FDE /* CanvasView.swift */; };
 		84FD0EDB628B94163C943936 /* EditorModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 391400C6A0B65EAAB34530EA /* EditorModel.swift */; };
 		873648AAC3D940BC7FD4A95A /* ScriptAndCardsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4017AAAAC6D5D078AA6C20D5 /* ScriptAndCardsViews.swift */; };
 		8D786273628CBB7209334151 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 608B64BC6CF82656E8716F0B /* AppModel.swift */; };
 		92FFC75E7AD57A5C0F684952 /* ExportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9C7450F6D31245F3D56DE5F /* ExportViews.swift */; };
+		9D321795E160093F45BA4DC5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 27A785D55D012511ADE7B7E5 /* PrivacyInfo.xcprivacy */; };
+		A4278D09DD535D856F025C58 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DECD27B95B6029C7DD5DE559 /* Assets.xcassets */; };
 		ADA34CE568DE133EC7CB0BF3 /* StoryboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92649CAD190FA9B4512D631E /* StoryboardView.swift */; };
+		B09A9ED0E1E6E4B6A45E368E /* SpaceGrotesk-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = D68C75B1D59B0534D44EF837 /* SpaceGrotesk-OFL.txt */; };
 		BE96D03BD0B3A668E7BB36C3 /* DrawStoryCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4471761FD7C1EEB7507BFE11 /* DrawStoryCore */; };
 		BF920057DFC77AEEF5F09C6F /* DrawingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 069E1D4521F832B7398F6210 /* DrawingViews.swift */; };
 		C1A0AC2C513D9766460BF8AB /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = C67CFAF5EDE8BCB2C300DEE5 /* Voice.swift */; };
@@ -37,6 +41,7 @@
 		0D4556ACC633DD1161761685 /* MixView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixView.swift; sourceTree = "<group>"; };
 		1336498D1187B4F3745B72E3 /* StartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartView.swift; sourceTree = "<group>"; };
 		251370C878B9C0B692DD1EDD /* Core */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Core; path = Core; sourceTree = SOURCE_ROOT; };
+		27A785D55D012511ADE7B7E5 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		367098F6C046F791FC488521 /* Accounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts.swift; sourceTree = "<group>"; };
 		38EF9AD34285DE9B3D13771B /* ProjectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectView.swift; sourceTree = "<group>"; };
 		391400C6A0B65EAAB34530EA /* EditorModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorModel.swift; sourceTree = "<group>"; };
@@ -46,9 +51,12 @@
 		727612B01C27B45575B291FB /* ExportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportView.swift; sourceTree = "<group>"; };
 		92649CAD190FA9B4512D631E /* StoryboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryboardView.swift; sourceTree = "<group>"; };
 		9BDDBF4F56775D430ABB41BE /* QuickView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickView.swift; sourceTree = "<group>"; };
+		9C540544D740B2F110FA3606 /* SpaceGrotesk.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = SpaceGrotesk.ttf; sourceTree = "<group>"; };
 		B19F25D8538094C103B6345E /* DrawView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawView.swift; sourceTree = "<group>"; };
 		C2E3813EF2FD812A58520AA7 /* DrawStoryApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawStoryApp.swift; sourceTree = "<group>"; };
 		C67CFAF5EDE8BCB2C300DEE5 /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
+		D68C75B1D59B0534D44EF837 /* SpaceGrotesk-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "SpaceGrotesk-OFL.txt"; sourceTree = "<group>"; };
+		DECD27B95B6029C7DD5DE559 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E9C7450F6D31245F3D56DE5F /* ExportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportViews.swift; sourceTree = "<group>"; };
 		F1EFB5DC50448E8D62655553 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -86,6 +94,7 @@
 				367098F6C046F791FC488521 /* Accounts.swift */,
 				608B64BC6CF82656E8716F0B /* AppModel.swift */,
 				64C63F42ED492C930DE94BA0 /* AppSettings.swift */,
+				DECD27B95B6029C7DD5DE559 /* Assets.xcassets */,
 				06D8CD03C655E7CFFF733FDE /* CanvasView.swift */,
 				069E1D4521F832B7398F6210 /* DrawingViews.swift */,
 				C2E3813EF2FD812A58520AA7 /* DrawStoryApp.swift */,
@@ -95,6 +104,7 @@
 				E9C7450F6D31245F3D56DE5F /* ExportViews.swift */,
 				0B05D9669CD0F7BCA47E9D91 /* LibraryAndStagingViews.swift */,
 				0D4556ACC633DD1161761685 /* MixView.swift */,
+				27A785D55D012511ADE7B7E5 /* PrivacyInfo.xcprivacy */,
 				38EF9AD34285DE9B3D13771B /* ProjectView.swift */,
 				9BDDBF4F56775D430ABB41BE /* QuickView.swift */,
 				4017AAAAC6D5D078AA6C20D5 /* ScriptAndCardsViews.swift */,
@@ -103,6 +113,7 @@
 				F1EFB5DC50448E8D62655553 /* Theme.swift */,
 				C67CFAF5EDE8BCB2C300DEE5 /* Voice.swift */,
 				655ED60421AF3EC4CBDB5829 /* .claude */,
+				D7924E8949F5E778188B2F31 /* Fonts */,
 			);
 			path = DrawStory;
 			sourceTree = "<group>";
@@ -124,6 +135,15 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		D7924E8949F5E778188B2F31 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				D68C75B1D59B0534D44EF837 /* SpaceGrotesk-OFL.txt */,
+				9C540544D740B2F110FA3606 /* SpaceGrotesk.ttf */,
+			);
+			path = Fonts;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -132,6 +152,7 @@
 			buildConfigurationList = 465A27E21001281A59B59707 /* Build configuration list for PBXNativeTarget "DrawStory" */;
 			buildPhases = (
 				27519D7343D24B8FB677A17D /* Sources */,
+				B53A5A4456C56CCEF4D826AE /* Resources */,
 				C1785FA564BC80C8D377CB42 /* Frameworks */,
 			);
 			buildRules = (
@@ -182,6 +203,20 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		B53A5A4456C56CCEF4D826AE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A4278D09DD535D856F025C58 /* Assets.xcassets in Resources */,
+				9D321795E160093F45BA4DC5 /* PrivacyInfo.xcprivacy in Resources */,
+				B09A9ED0E1E6E4B6A45E368E /* SpaceGrotesk-OFL.txt in Resources */,
+				5775FEE4B01292BAD77692B8 /* SpaceGrotesk.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		27519D7343D24B8FB677A17D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -218,9 +253,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = DrawStory;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "DrawStory takes a photo to use as a frame when you press Take photo.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "DrawStory records your voice for a panel when you press Record voice.";
@@ -233,7 +269,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.drawstory.app;
 				PRODUCT_NAME = DrawStory;
 				SDKROOT = iphoneos;
@@ -368,9 +404,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = DrawStory;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "DrawStory takes a photo to use as a frame when you press Take photo.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "DrawStory records your voice for a panel when you press Record voice.";
@@ -383,7 +420,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.drawstory.app;
 				PRODUCT_NAME = DrawStory;
 				SDKROOT = iphoneos;

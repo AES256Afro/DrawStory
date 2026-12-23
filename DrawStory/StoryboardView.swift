@@ -59,11 +59,11 @@ struct StoryboardView: View {
                         Button { chosenScene = item.id } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("\(number + 1)  \(item.title)")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.brand(14, .semibold))
                                     .foregroundStyle(Theme.ink)
                                     .lineLimit(1)
                                 Text(sceneDetail(item.id))
-                                    .font(.system(size: 12))
+                                    .font(.brand(12))
                                     .foregroundStyle(Theme.mute)
                             }
                             .padding(10)
@@ -105,7 +105,7 @@ struct StoryboardView: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 TextField("Scene title", text: Binding(get: { scene.title }, set: { editor.renameScene(scene.id, to: $0) }))
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.brand(20, .bold))
                     .foregroundStyle(Theme.ink)
                     .textFieldStyle(.plain)
                     .frame(maxWidth: 280)
@@ -124,7 +124,7 @@ struct StoryboardView: View {
             }
             if recordingScene {
                 Text("Say each panel's line and pause for a moment between panels. Stop splits the take at the pauses.")
-                    .font(.system(size: 13))
+                    .font(.brand(13))
                     .foregroundStyle(Theme.ink)
             }
             if editor.microphoneDenied {
@@ -138,13 +138,13 @@ struct StoryboardView: View {
                 }
                 if indices.isEmpty {
                     Text("This scene has no panels. Add panel makes the first one.")
-                        .font(.system(size: 14))
+                        .font(.brand(14))
                         .foregroundStyle(Theme.mute)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 HStack(spacing: 12) {
                     Text("Tap a picture to draw it in Quick. More moves or deletes a panel.")
-                        .font(.system(size: 12))
+                        .font(.brand(12))
                         .foregroundStyle(Theme.mute)
                     Spacer()
                     if editor.project.scenes.count > 1 {
@@ -183,15 +183,16 @@ struct StoryboardView: View {
             VStack(alignment: .leading, spacing: 8) {
                 TextField("What happens here", text: Binding(get: { panel.text }, set: { editor.setText($0, at: index) }), axis: .vertical)
                     .lineLimit(2...3)
-                    .font(.system(size: 14))
+                    .font(.brand(14))
                     .foregroundStyle(Theme.ink)
                     .textFieldStyle(.plain)
                     .accessibilityLabel("Text for panel \(editor.project.label(forPanelAt: index))")
-                HStack(spacing: 6) {
-                    Text("\(editor.project.label(forPanelAt: index)) · \(TimeText.short(editor.project.duration(of: panel)))" + (panel.frames.count > 1 ? " · \(panel.frames.count) frames" : ""))
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.mute)
-                    Spacer(minLength: 4)
+                let length = Text("\(editor.project.label(forPanelAt: index)) · \(TimeText.short(editor.project.duration(of: panel)))" + (panel.frames.count > 1 ? " · \(panel.frames.count) frames" : ""))
+                    .font(.brand(12))
+                    .foregroundStyle(Theme.mute)
+                    .lineLimit(1)
+                    .fixedSize()
+                let buttons = HStack(spacing: 6) {
                     if recordingThis {
                         Button("Stop  \(TimeText.short(editor.recorder.elapsed))") { Task { await editor.toggleRecording(at: index) } }
                             .buttonStyle(FlatButtonStyle(kind: .dark, height: 36, fontSize: 13))
@@ -214,7 +215,7 @@ struct StoryboardView: View {
                         Button("Delete panel", role: .destructive) { panelToDelete = panel.id }
                     } label: {
                         Text("More")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.brand(13, .semibold))
                             .foregroundStyle(Theme.ink)
                             .padding(.horizontal, 10)
                             .frame(minHeight: 36)
@@ -224,11 +225,23 @@ struct StoryboardView: View {
                     .disabled(editor.recorder.isRecording)
                     .accessibilityLabel("More for panel \(editor.project.label(forPanelAt: index))")
                 }
+                // One row when the card is wide enough, two when it is not: four cards across left no room and the labels were cut to "Rec...".
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        length
+                        Spacer(minLength: 4)
+                        buttons
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        length
+                        buttons
+                    }
+                }
             }
             .padding(10)
         }
         .background(Color.white)
-        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(index == editor.selected ? Theme.accent : Theme.line, lineWidth: index == editor.selected ? 2 : 1))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(index == editor.selected ? Theme.ink : Theme.line, lineWidth: index == editor.selected ? 2 : 1))
         .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 

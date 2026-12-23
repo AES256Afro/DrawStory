@@ -8,7 +8,7 @@ final class AppModel {
     let library: LibraryModel
     private(set) var projects: [StoryProject] = []
     private(set) var editor: EditorModel?
-    var errorMessage: String?
+    var message: String?
 
     /// Where the store's root shows up for the person using the app.
     static var filesLocation: String {
@@ -42,7 +42,7 @@ final class AppModel {
             let project = try store.save(template.make(title: "Untitled"))
             editor = EditorModel(project: project, store: store, isNew: true)
         } catch {
-            errorMessage = "The project could not be created: \(error.localizedDescription)"
+            message = "The project could not be created: \(error.localizedDescription)"
         }
     }
 
@@ -60,8 +60,33 @@ final class AppModel {
         do {
             try store.delete(project.id)
         } catch {
-            errorMessage = "The project could not be deleted: \(error.localizedDescription)"
+            message = "The project could not be deleted: \(error.localizedDescription)"
         }
         reload()
+    }
+
+    /// Copies a project's folder into a folder the person chose in Files: iCloud Drive, another app's storage, a server.
+    func backUp(_ project: StoryProject, into folder: URL) {
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        do {
+            let made = try store.writeBackup(of: project, into: folder)
+            message = "Saved the backup as \"\(made.lastPathComponent)\" in the place you picked."
+        } catch {
+            message = "The backup could not be saved: \(error.localizedDescription)"
+        }
+    }
+
+    /// Brings a backup folder in as a project. A project that is already here is never replaced.
+    func restoreBackup(from folder: URL) {
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        do {
+            let project = try store.restoreBackup(from: folder)
+            reload()
+            message = "\"\(project.title)\" is in the project list."
+        } catch {
+            message = "That folder could not be opened as a backup: \(error.localizedDescription)"
+        }
     }
 }
