@@ -129,7 +129,6 @@ Start and everyday use.
 Not checked or not built in 0.13.0:
 
 - The paint brushes, the Pencil's pressure and tilt, the Pencil double tap and every sound were checked in the simulator or by measuring samples in tests, not by hand and ear on an iPad.
-- Actions and the cast are not synced between iPads yet. A library backup holds them.
 - Paint cannot be used on a scene's background.
 - Not built: captions timed to each spoken word, several panels picked at once in Storyboard, a dark look for the controls, "Export again as last time". The iPad has no motor for a tap you can feel, so a recording's start and stop have none.
 
@@ -284,19 +283,21 @@ What it does:
 - A project that changed on both sides since the last run is kept twice: the later version stays the project, the other becomes a separate project whose title says where it came from. Nothing is merged and nothing is thrown away.
 - Which side changed is decided by what both sides held after the last run, not by comparing the two devices' clocks.
 - A project deleted on one iPad is moved to `Removed/` in the sync folder and kept there. The other iPad keeps its copy and says so on the Start screen; changing that copy brings the project back.
-- Stamps and sounds in the library travel both ways. Removing one removes it from the folder and from the other iPad; panels that already use it keep their own copy.
+- Stamps, sounds, actions and characters in the library travel both ways, each with all its files. Removing one removes it from the folder and from the other iPad; panels that already use it keep their own copy.
+- A character's name, voice and bubble can be changed after it is made. When an iPad and the folder hold different ones, the set that was changed later wins and the other side takes it over as a whole. A character that was never changed counts as earliest, and with the same time on both sides the folder's set stays. Unlike projects, this goes by the iPads' clocks. A character's pictures are never replaced by a sync.
+- Versions up to 0.13.0 sync stamps and sounds only, and would write the folder's `library.json` and `removed.json` back without the actions and characters. So the first sync by a newer version marks the folder as format 2 in `DrawStory sync.json`. From then on 0.13.0 and earlier refuse the folder with "The sync folder was made by a newer version of the app. Update the app on this device, then sync again." and change nothing in it or on their iPad. Update the app on every iPad that shares the folder. Checked by running 0.10.0's sync code against a marked folder.
 - A project saved by a newer version of the app is left alone on both sides until this iPad's app is updated.
 - A run that stops half way (no connection, the app closed) leaves every project readable on both sides: a project's `project.json` is written last, and a new project gets its name only when all of it has arrived.
 
-Checked with the iPad simulator and a second device on the Mac running the same code against one folder in On My iPad. Not checked: a folder in iCloud Drive (files that are not downloaded yet, iCloud's own conflict copies), Google Drive, a server, and two devices running at the same moment.
+Checked with the iPad simulator and a second device on the Mac running the same code against one folder in On My iPad. Actions and characters were checked the same way in the iPad Air 11-inch simulator: characters sent, an action and a changed character arriving in the library, and an action and a character removed in the app leaving the folder and the second device. Not checked: a folder in iCloud Drive (files that are not downloaded yet, iCloud's own conflict copies), Google Drive, a server, and two devices running at the same moment.
 
 The folder holds plain files, the same ones as on the iPad:
 
 ```
-DrawStory/DrawStory sync.json          marks the folder as a sync folder
+DrawStory/DrawStory sync.json          marks the folder as a sync folder, with the format number (2) and the folder's id
 DrawStory/Projects/<project id>/...    as on the iPad, plus manifest.json (sizes and SHA-256 of the files)
-DrawStory/Library/...
-DrawStory/removed.json                 what was removed, and when
+DrawStory/Library/...                  as on the iPad: library.json, stamps, sounds, actions, cast
+DrawStory/removed.json                 what was removed, and when: projects, stamps, sounds, actions, characters
 DrawStory/Removed/<title> <date>/      a removed project, kept
 ```
 
@@ -351,9 +352,11 @@ Projects/<project id>/backgrounds/<scene id>.drawing and .png  a scene's backgro
 Projects/<project id>/reference.jpg               the reference picture, when the project has one
 Projects/<project id>/history/<frame id>/         earlier versions of a frame's drawing, newest 10
 Projects/<project id>/trash/<entry id>/           a deleted panel, frame or voice: entry.json and its files
-Library/library.json                              names and sizes of the stamps and sounds
+Library/library.json                              names and sizes of the stamps, sounds, actions and characters, and each character's voice and bubble
 Library/stamps/<stamp id>.drawing and .png        a stamp's strokes and its picture
 Library/sounds/<sound id>.m4a
+Library/actions/<action id>/<n>.png and .drawing  an action's frames from 0: each as a picture and as it was drawn
+Library/cast/<character id>.png                   a character's picture; .open.png with the mouth open and .shut.png with the eyes shut, when it has them
 Exports/<title> <date> <time>.mp4                 also .gif, .png and .srt
 ```
 

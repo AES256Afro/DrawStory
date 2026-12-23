@@ -118,6 +118,18 @@ final class SyncModel {
         note { try? SyncEngine.noteRemoved(sound: sound, date: date, stateFile: stateFile) }
     }
 
+    func noteRemoved(action: UUID) {
+        let date = Date()
+        let stateFile = stateFile
+        note { try? SyncEngine.noteRemoved(action: action, date: date, stateFile: stateFile) }
+    }
+
+    func noteRemoved(cast: UUID) {
+        let date = Date()
+        let stateFile = stateFile
+        note { try? SyncEngine.noteRemoved(cast: cast, date: date, stateFile: stateFile) }
+    }
+
     private func note(_ write: @escaping () -> Void) {
         guard isOn else { return }
         if isRunning {
@@ -182,7 +194,7 @@ final class SyncModel {
                 notes.append("Removed on another device and still here: \(names). Delete it here too, or change it and it goes back to the folder.")
             }
             warnings = notes
-            if !report.pulled.isEmpty || !report.keptBoth.isEmpty || report.stampsAdded + report.soundsAdded > 0 {
+            if !report.pulled.isEmpty || !report.keptBoth.isEmpty || report.libraryChangedHere {
                 onChange?()
             }
         case .failure(let error):

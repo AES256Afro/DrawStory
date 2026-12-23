@@ -32,12 +32,25 @@ public struct SyncReport: Equatable, Sendable {
     public var removedElsewhere: [String] = []
     /// Titles of projects removed on this device whose folder in the sync folder was moved to Removed.
     public var movedToRemoved: [String] = []
-    /// Stamps and sounds brought to this device.
+    /// Stamps, sounds, actions and characters brought to this device.
     public var stampsAdded = 0
     public var soundsAdded = 0
-    /// Stamps and sounds sent to the sync folder.
+    public var actionsAdded = 0
+    public var castAdded = 0
+    /// Stamps, sounds, actions and characters sent to the sync folder.
     public var stampsSent = 0
     public var soundsSent = 0
+    public var actionsSent = 0
+    public var castSent = 0
+    /// Characters whose name, voice or bubble was changed on another device and is now the same here, and
+    /// characters changed here whose settings went to the sync folder. No file is copied for either.
+    public var castUpdated = 0
+    public var castUpdatesSent = 0
+    /// Stamps, sounds, actions and characters taken out of this device's library because another device removed them.
+    public var stampsRemoved = 0
+    public var soundsRemoved = 0
+    public var actionsRemoved = 0
+    public var castRemoved = 0
     /// Files copied to or from the sync folder, the project.json files included. 0 when nothing had changed.
     public var filesCopied = 0
     /// Plain sentences about what was skipped or failed and what to do about it.
@@ -45,14 +58,22 @@ public struct SyncReport: Equatable, Sendable {
 
     public init() {}
 
+    /// True when the run changed this device's library, so the lists on screen have to be read again.
+    public var libraryChangedHere: Bool {
+        stampsAdded + soundsAdded + actionsAdded + castAdded + castUpdated + stampsRemoved + soundsRemoved + actionsRemoved + castRemoved > 0
+    }
+
     /// One or two sentences for the person: "Sent 2 projects, brought in 1. Nothing else had changed."
     public var summary: String {
         func count(_ number: Int, _ noun: String) -> String {
             "\(number) \(noun)\(number == 1 ? "" : "s")"
         }
-        func items(_ stamps: Int, _ sounds: Int) -> String {
-            let parts = [stamps > 0 ? count(stamps, "stamp") : nil, sounds > 0 ? count(sounds, "sound") : nil].compactMap { $0 }
-            return "\(parts.joined(separator: " and ")) \(stamps + sounds == 1 ? "was" : "were")"
+        /// "2 stamps and 1 action" or "1 stamp, 1 sound and 1 character", and the "was" or "were" that goes with it.
+        func items(_ stamps: Int, _ sounds: Int, _ actions: Int, _ cast: Int) -> (list: String, verb: String)? {
+            let parts = [(stamps, "stamp"), (sounds, "sound"), (actions, "action"), (cast, "character")].filter { $0.0 > 0 }.map { count($0.0, $0.1) }
+            guard let last = parts.last else { return nil }
+            let list = parts.count > 1 ? "\(parts.dropLast().joined(separator: ", ")) and \(last)" : last
+            return (list, stamps + sounds + actions + cast == 1 ? "was" : "were")
         }
         var first = ""
         if !pushed.isEmpty, !pulled.isEmpty {
@@ -72,11 +93,20 @@ public struct SyncReport: Equatable, Sendable {
         if !removedElsewhere.isEmpty {
             rest.append("\(count(removedElsewhere.count, "project")) removed on another device \(removedElsewhere.count == 1 ? "is" : "are") still on this one")
         }
-        if stampsAdded + soundsAdded > 0 {
-            rest.append("\(items(stampsAdded, soundsAdded)) added to the library")
+        if let added = items(stampsAdded, soundsAdded, actionsAdded, castAdded) {
+            rest.append("\(added.list) \(added.verb) added to the library")
         }
-        if stampsSent + soundsSent > 0 {
-            rest.append("\(items(stampsSent, soundsSent)) sent to the sync folder")
+        if let sent = items(stampsSent, soundsSent, actionsSent, castSent) {
+            rest.append("\(sent.list) \(sent.verb) sent to the sync folder")
+        }
+        if castUpdated > 0 {
+            rest.append("changes to \(count(castUpdated, "character")) were brought in")
+        }
+        if castUpdatesSent > 0 {
+            rest.append("changes to \(count(castUpdatesSent, "character")) were sent to the sync folder")
+        }
+        if let gone = items(stampsRemoved, soundsRemoved, actionsRemoved, castRemoved) {
+            rest.append("\(gone.list) removed on another device \(gone.verb) taken out of the library")
         }
         if !warnings.isEmpty {
             rest.append("\(count(warnings.count, "thing")) \(warnings.count == 1 ? "needs" : "need") a look")
@@ -97,8 +127,8 @@ public struct SyncReport: Equatable, Sendable {
 ///     DrawStory sync.json                  marker: the layout's format and the home's own id
 ///     Projects/<project id>/...            the same files the device keeps for that project
 ///     Projects/<project id>/manifest.json  size and SHA-256 of those files as the last push wrote them; never copied to a device
-///     Library/library.json, stamps/, sounds/
-///     removed.json                         projects, stamps and sounds removed on some device, each with id and date
+///     Library/library.json, stamps/, sounds/, actions/, cast/
+///     removed.json                         projects, stamps, sounds, actions and characters removed on some device, each with id and date
 ///     Removed/<title> <date>/              a removed project's folder, moved here and kept
 ///
 /// A project counts as changed when the `updatedAt` in its project.json changed, so the app saves a project after
@@ -107,8 +137,13 @@ public struct SyncReport: Equatable, Sendable {
 /// (`startAccessingSecurityScopedResource`).
 public struct SyncEngine: Sendable {
     public static let markerName = "DrawStory sync.json"
-    /// The newest layout of the home this version reads and writes.
-    public static let currentFormat = 1
+    /// The newest layout of the home this version reads and writes. A version that finds a higher number in the
+    /// marker refuses the home and changes nothing.
+    ///
+    /// 2: library.json lists actions and characters, with a character's change date, and removed.json lists
+    /// removed ones. The versions that wrote 1 write both files back with the lists they know alone, so they have
+    /// to be kept out of a home that holds the others.
+    public static let currentFormat = 2
 
     public let store: ProjectStore
     public let library: LibraryStore
@@ -186,6 +221,16 @@ public extension SyncEngine {
     /// Tells the next run that a sound was removed from this device's library.
     static func noteRemoved(sound: UUID, date: Date = Date(), stateFile: URL) throws {
         try note(SyncRemoval(id: sound, date: date), in: \.sounds, stateFile: stateFile)
+    }
+
+    /// Tells the next run that an action was removed from this device's library.
+    static func noteRemoved(action: UUID, date: Date = Date(), stateFile: URL) throws {
+        try note(SyncRemoval(id: action, date: date), in: \.actions, stateFile: stateFile)
+    }
+
+    /// Tells the next run that a character was removed from this device's library.
+    static func noteRemoved(cast: UUID, date: Date = Date(), stateFile: URL) throws {
+        try note(SyncRemoval(id: cast, date: date), in: \.cast, stateFile: stateFile)
     }
 
     /// When the last run finished. nil before the first run.
@@ -308,7 +353,7 @@ extension SyncEngine {
 
 // MARK: The engine's own files
 
-/// A project, stamp or sound that was removed, and when.
+/// A project, stamp, sound, action or character that was removed, and when.
 struct SyncRemoval: Codable, Equatable, Sendable {
     var id: UUID
     var date: Date
@@ -323,14 +368,22 @@ struct SyncRemovals: Codable, Equatable, Sendable {
     var projects: [SyncRemoval] = []
     var stamps: [SyncRemoval] = []
     var sounds: [SyncRemoval] = []
+    var actions: [SyncRemoval] = []
+    var cast: [SyncRemoval] = []
+
+    /// The four lists of the library, for the steps that treat them alike.
+    static let libraryLists: [WritableKeyPath<SyncRemovals, [SyncRemoval]>] = [\.stamps, \.sounds, \.actions, \.cast]
 
     init() {}
 
+    // Every list is optional: a file written before actions and the cast synced has no list for them.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         projects = try c.decodeIfPresent([SyncRemoval].self, forKey: .projects) ?? []
         stamps = try c.decodeIfPresent([SyncRemoval].self, forKey: .stamps) ?? []
         sounds = try c.decodeIfPresent([SyncRemoval].self, forKey: .sounds) ?? []
+        actions = try c.decodeIfPresent([SyncRemoval].self, forKey: .actions) ?? []
+        cast = try c.decodeIfPresent([SyncRemoval].self, forKey: .cast) ?? []
     }
 }
 
@@ -596,8 +649,11 @@ private final class SyncRun {
         }
         do {
             try Coordinated.createDirectory(engine.projectsDirectory)
-            if let id = marker?.id { return id }
-            let id = UUID()
+            if let marker, let id = marker.id, marker.format == SyncEngine.currentFormat { return id }
+            // A home from an older format gets this version's number and keeps its id, so each device's record of
+            // it stays good. It is written here, before the run writes anything else: from the first file an older
+            // version could damage, that version refuses the home.
+            let id = marker?.id ?? UUID()
             try Coordinated.write(SyncEngine.encoder.encode(SyncMarker(format: SyncEngine.currentFormat, id: id)), to: engine.markerFile)
             return id
         } catch {
@@ -627,7 +683,7 @@ private final class SyncRun {
         if let read = try? ProjectStore.decoder.decode(SyncRemovals.self, from: data) {
             removals = read
         } else {
-            report.warnings.append("The list of removals in the sync folder, removed.json, cannot be read, so it was started again. A project, stamp or sound removed on another device may come back.")
+            report.warnings.append("The list of removals in the sync folder, removed.json, cannot be read, so it was started again. A project, or something removed from the library on another device, may come back.")
         }
     }
 
@@ -1112,15 +1168,17 @@ private final class SyncRun {
 
     // MARK: Library
 
-    /// Stamps and sounds never change after they are made, so both libraries end up with every item either has,
-    /// less the removed ones. A failure is a warning: it does not undo what the projects did.
+    /// Both libraries end up with every stamp, sound, action and character either has, less the removed ones.
+    /// Their files never change after they are made, so an item is copied once, with all of them. A character's
+    /// name, voice and bubble can change, and `settleCastSettings` carries those. A failure is a warning: it
+    /// does not undo what the projects did.
     private func syncLibrary() {
-        progress?("Checking stamps and sounds")
+        progress?("Checking the library")
         let theirStore = LibraryStore(root: engine.libraryDirectory)
         var theirs = LibraryIndex()
         if Coordinated.exists(theirStore.indexFile) {
             guard let data = try? Coordinated.read(theirStore.indexFile), let index = try? JSONDecoder().decode(LibraryIndex.self, from: data) else {
-                report.warnings.append("The library in the sync folder cannot be read, so stamps and sounds were not synced. If this stays, delete library.json from Library in the sync folder and sync again: this device then sends its own stamps and sounds.")
+                report.warnings.append("The library in the sync folder cannot be read, so the library was not synced. If this stays, delete library.json from Library in the sync folder and sync again: this device then sends its own library.")
                 return
             }
             theirs = index
@@ -1131,6 +1189,10 @@ private final class SyncRun {
         var leftovers: [URL] = []
         var stampsSent = 0
         var soundsSent = 0
+        var actionsSent = 0
+        var castSent = 0
+        var castTaken = 0
+        var castGiven = 0
 
         func persist() throws {
             let encoder = JSONEncoder()
@@ -1147,20 +1209,39 @@ private final class SyncRun {
             }
             report.stampsAdded = mine.stamps.count - listedHere.stamps.count
             report.soundsAdded = mine.sounds.count - listedHere.sounds.count
+            report.actionsAdded = mine.actions.count - listedHere.actions.count
+            report.castAdded = mine.cast.count - listedHere.cast.count
             report.stampsSent = stampsSent
             report.soundsSent = soundsSent
+            report.actionsSent = actionsSent
+            report.castSent = castSent
+            report.castUpdated = castTaken
+            report.castUpdatesSent = castGiven
         }
 
         do {
             try passOnLibraryRemovals(mine)
             let goneStamps = Set(removals.stamps.map(\.id))
             let goneSounds = Set(removals.sounds.map(\.id))
-            // Panels that used a stamp keep their own copy of the drawing, so taking it out of the library loses nothing.
+            let goneActions = Set(removals.actions.map(\.id))
+            let goneCast = Set(removals.cast.map(\.id))
+            // Taking an item out of the library loses nothing in a project: a panel that used a stamp has its own
+            // copy of the drawing, and a panel an action or a character was laid over has its own copy of the pictures.
             for stamp in mine.stamps where goneStamps.contains(stamp.id) {
                 try engine.library.removeStamp(stamp.id)
+                report.stampsRemoved += 1
             }
             for sound in mine.sounds where goneSounds.contains(sound.id) {
                 try engine.library.removeSound(sound.id)
+                report.soundsRemoved += 1
+            }
+            for action in mine.actions where goneActions.contains(action.id) {
+                try engine.library.removeAction(action.id)
+                report.actionsRemoved += 1
+            }
+            for member in mine.cast where goneCast.contains(member.id) {
+                try engine.library.removeCast(member.id)
+                report.castRemoved += 1
             }
             mine = engine.library.load()
             listedHere = mine
@@ -1170,60 +1251,99 @@ private final class SyncRun {
             for sound in theirs.sounds where goneSounds.contains(sound.id) {
                 leftovers.append(theirStore.soundURL(sound.id))
             }
+            for action in theirs.actions where goneActions.contains(action.id) {
+                leftovers.append(theirStore.actionDirectory(action.id))
+            }
+            for member in theirs.cast where goneCast.contains(member.id) {
+                leftovers += [theirStore.castImageURL(member.id), theirStore.castOpenURL(member.id), theirStore.castShutURL(member.id)]
+            }
             theirs.stamps.removeAll { goneStamps.contains($0.id) }
             theirs.sounds.removeAll { goneSounds.contains($0.id) }
+            theirs.actions.removeAll { goneActions.contains($0.id) }
+            theirs.cast.removeAll { goneCast.contains($0.id) }
 
-            try exchange(&mine.stamps, with: &theirs.stamps, sent: &stampsSent, in: theirStore) { [$0.stampDrawingURL($1), $0.stampImageURL($1)] }
-            try exchange(&mine.sounds, with: &theirs.sounds, sent: &soundsSent, in: theirStore) { [$0.soundURL($1)] }
+            // Before the files: the settings live in the two indexes alone, so they still arrive when a copy fails.
+            settleCastSettings(&mine.cast, with: &theirs.cast, taken: &castTaken, given: &castGiven)
+            try exchange(&mine.stamps, with: &theirs.stamps, sent: &stampsSent, in: theirStore) { [$0.stampDrawingURL($1.id), $0.stampImageURL($1.id)] }
+            try exchange(&mine.sounds, with: &theirs.sounds, sent: &soundsSent, in: theirStore) { [$0.soundURL($1.id)] }
+            try exchange(&mine.actions, with: &theirs.actions, sent: &actionsSent, in: theirStore) { $0.actionFiles($1) }
+            try exchange(&mine.cast, with: &theirs.cast, sent: &castSent, in: theirStore) { $0.castFiles($1) }
             try persist()
         } catch SyncError.cannotSaveRecord {
-            report.warnings.append("Stamps and sounds were not synced, because this device's own record of the sync cannot be saved. Free some space on this device, then sync again.")
+            report.warnings.append("The library was not synced, because this device's own record of the sync cannot be saved. Free some space on this device, then sync again.")
         } catch {
             // What was copied in full before the failure is listed, so neither library holds files its index does not know.
             try? persist()
-            report.warnings.append("Not every stamp and sound could be synced: \(error.localizedDescription) The rest will be tried again on the next sync.")
+            report.warnings.append("Not everything in the library could be synced: \(error.localizedDescription) The rest will be tried again on the next sync.")
         }
     }
 
     /// A removal that waits on this device goes into removed.json. From there every device, this one included,
     /// takes the item out of the home's library and out of its own.
     private func passOnLibraryRemovals(_ mine: LibraryIndex) throws {
-        let stamps = state.waiting.stamps
-        let sounds = state.waiting.sounds
-        guard !stamps.isEmpty || !sounds.isEmpty else { return }
-        // An item that is in this device's library again was put back after the removal, so it stays.
-        let newStamps = stamps.filter { removal in !mine.stamps.contains { $0.id == removal.id } && !removals.stamps.contains { $0.id == removal.id } }
-        let newSounds = sounds.filter { removal in !mine.sounds.contains { $0.id == removal.id } && !removals.sounds.contains { $0.id == removal.id } }
-        if !newStamps.isEmpty || !newSounds.isEmpty {
-            removals.stamps += newStamps
-            removals.sounds += newSounds
+        let waiting = state.waiting
+        let here: [Set<UUID>] = [Set(mine.stamps.map(\.id)), Set(mine.sounds.map(\.id)), Set(mine.actions.map(\.id)), Set(mine.cast.map(\.id))]
+        let lists = Array(zip(SyncRemovals.libraryLists, here))
+        guard lists.contains(where: { !waiting[keyPath: $0.0].isEmpty }) else { return }
+        var listed = false
+        for (list, present) in lists {
+            // An item that is in this device's library again was put back after the removal, so it stays.
+            let new = waiting[keyPath: list].filter { removal in !present.contains(removal.id) && !removals[keyPath: list].contains { $0.id == removal.id } }
+            removals[keyPath: list] += new
+            listed = listed || !new.isEmpty
+        }
+        if listed {
             try saveRemovals()
         }
         try record { state in
-            state.waiting.stamps.removeAll { removal in stamps.contains { $0.matches(removal) } }
-            state.waiting.sounds.removeAll { removal in sounds.contains { $0.matches(removal) } }
+            for list in SyncRemovals.libraryLists {
+                state.waiting[keyPath: list].removeAll { removal in waiting[keyPath: list].contains { $0.matches(removal) } }
+            }
+        }
+    }
+
+    /// A character's pictures never change, but its name, voice and bubble can (`LibraryStore.updateCast`).
+    /// Where the two sides differ in those, the side with the later change date gives them to the other. A
+    /// character never changed counts as earliest. With the same date on both sides the home's settings stay,
+    /// so that every device ends on the same ones. Only the settings and their date go across: which pictures a
+    /// character has is left as each side lists it, so no picture is lost and none is listed without its file.
+    /// Unlike a project's changes this goes by the devices' clocks. A clock that is wrong can cost a name or a
+    /// choice of voice or bubble, never a drawing.
+    private func settleCastSettings(_ here: inout [CastMember], with there: inout [CastMember], taken: inout Int, given: inout Int) {
+        for index in here.indices {
+            guard let at = there.firstIndex(where: { $0.id == here[index].id }) else { continue }
+            let mine = here[index]
+            let theirs = there[at]
+            if mine.withSettings(of: theirs) == mine { continue }
+            if let changed = mine.changedAt, theirs.changedAt.map({ SyncEngine.later(changed, than: $0) }) ?? true {
+                there[at] = theirs.withSettings(of: mine)
+                given += 1
+            } else {
+                here[index] = mine.withSettings(of: theirs)
+                taken += 1
+            }
         }
     }
 
     /// Sends what only this device has and fetches what only the home has, each item with its files. An item
-    /// whose files are missing on the side that lists it is left out.
-    private func exchange<Item: Identifiable>(_ here: inout [Item], with there: inout [Item], sent: inout Int, in theirStore: LibraryStore, files: (LibraryStore, UUID) -> [URL]) throws where Item.ID == UUID {
+    /// whose files are missing on the side that lists it, or that has no files to list, is left out.
+    private func exchange<Item: Identifiable>(_ here: inout [Item], with there: inout [Item], sent: inout Int, in theirStore: LibraryStore, files: (LibraryStore, Item) -> [URL]) throws where Item.ID == UUID {
         let fm = FileManager.default
         let incoming = there.filter { item in !here.contains { $0.id == item.id } }
         let outgoing = here.filter { item in !there.contains { $0.id == item.id } }
         for item in outgoing {
-            let sources = files(engine.library, item.id)
-            guard sources.allSatisfy({ fm.fileExists(atPath: $0.path) }) else { continue }
-            for (source, target) in zip(sources, files(theirStore, item.id)) {
+            let sources = files(engine.library, item)
+            guard !sources.isEmpty, sources.allSatisfy({ fm.fileExists(atPath: $0.path) }) else { continue }
+            for (source, target) in zip(sources, files(theirStore, item)) {
                 try copy(source, to: target)
             }
             there.append(item)
             sent += 1
         }
         for item in incoming {
-            let sources = files(theirStore, item.id)
-            guard sources.allSatisfy({ Coordinated.exists($0) }) else { continue }
-            let targets = files(engine.library, item.id)
+            let sources = files(theirStore, item)
+            guard !sources.isEmpty, sources.allSatisfy({ Coordinated.exists($0) }) else { continue }
+            let targets = files(engine.library, item)
             do {
                 for (source, target) in zip(sources, targets) {
                     let data = try Coordinated.read(source)

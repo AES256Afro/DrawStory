@@ -95,9 +95,11 @@ final class LibraryModel {
     private(set) var actionImages: [UUID: UIImage] = [:]
     private(set) var castImages: [UUID: UIImage] = [:]
     var message: String?
-    /// Told when a stamp or sound is removed here, so the sync can pass the removal on.
+    /// Told when a stamp, sound, action or character is removed here, so the sync can pass the removal on.
     @ObservationIgnored var onRemoveStamp: ((UUID) -> Void)?
     @ObservationIgnored var onRemoveSound: ((UUID) -> Void)?
+    @ObservationIgnored var onRemoveAction: ((UUID) -> Void)?
+    @ObservationIgnored var onRemoveCast: ((UUID) -> Void)?
 
     init(root: URL) {
         store = LibraryStore(root: root)
@@ -141,6 +143,7 @@ final class LibraryModel {
         try? store.removeAction(id)
         index = store.load()
         loadActionsAndCast()
+        onRemoveAction?(id)
     }
 
     /// Keeps a panel's frames as a character: frame 1 is how it looks, frame 2 has the mouth open, frame 3 the eyes shut.
@@ -171,6 +174,7 @@ final class LibraryModel {
         try? store.removeCast(id)
         index = store.load()
         loadActionsAndCast()
+        onRemoveCast?(id)
     }
 
     func addStamp(name: String, drawing: Data, image: Data, width: Double, height: Double) {

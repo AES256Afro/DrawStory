@@ -52,13 +52,13 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(report.filesCopied, 13, "the twelve files of Hill and Kite's project.json")
         XCTAssertEqual(report.pulled + report.keptBoth + report.removedElsewhere + report.movedToRemoved + report.warnings, [])
         XCTAssertEqual(report.summary, "Sent 2 projects. Nothing else had changed.")
-        XCTAssertEqual(said.all, ["Checking the sync folder", "Sending \"Hill\" to the sync folder", "Sending \"Kite\" to the sync folder", "Checking stamps and sounds"])
+        XCTAssertEqual(said.all, ["Checking the sync folder", "Sending \"Hill\" to the sync folder", "Sending \"Kite\" to the sync folder", "Checking the library"])
 
         let fm = FileManager.default
         XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: home.path)), ["DrawStory sync.json", "Projects"], "no library, removals or Removed folder before there is something to keep in them")
         let marker = try json(at: home.appendingPathComponent("DrawStory sync.json"))
         XCTAssertEqual(Set(marker.keys), ["format", "id"])
-        XCTAssertEqual(marker["format"] as? Int, 1)
+        XCTAssertEqual(marker["format"] as? Int, 2)
         XCTAssertNotNil((marker["id"] as? String).flatMap { UUID(uuidString: $0) })
         XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: a.engine.projectsDirectory.path)), [hill.id.uuidString, kite.id.uuidString], "no half-made folder is left")
         XCTAssertEqual(Set(try contents(of: a.engine.directory(for: kite.id)).keys), ["manifest.json", "project.json"], "and nothing of the stopped run is in the project")
@@ -386,9 +386,9 @@ final class SyncTests: XCTestCase {
         let listed = try ProjectStore.decoder.decode(SyncRemovals.self, from: Data(contentsOf: a.engine.removalsFile))
         XCTAssertEqual(listed.projects.map(\.id), [hill.id])
         XCTAssertEqual(listed.projects[0].date.timeIntervalSince(removedAt), 0, accuracy: 0.001)
-        XCTAssertEqual(listed.stamps + listed.sounds, [])
+        XCTAssertEqual(listed.stamps + listed.sounds + listed.actions + listed.cast, [])
         let written = try json(at: a.engine.removalsFile)
-        XCTAssertEqual(Set(written.keys), ["projects", "sounds", "stamps"])
+        XCTAssertEqual(Set(written.keys), ["actions", "cast", "projects", "sounds", "stamps"])
         XCTAssertEqual(Set(try XCTUnwrap((written["projects"] as? [[String: Any]])?.first).keys), ["date", "id"])
         let state = try XCTUnwrap(SyncEngine.readState(a.stateFile))
         XCTAssertEqual(state.waiting.projects, [], "the removal is passed on and no longer waits")
@@ -735,6 +735,9 @@ final class SyncTests: XCTestCase {
 
         let fourth = try b.sync()
         XCTAssertEqual([fourth.stampsAdded, fourth.soundsAdded], [0, 0])
+        XCTAssertEqual([fourth.stampsRemoved, fourth.soundsRemoved], [1, 1])
+        XCTAssertEqual(fourth.summary, "No projects were sent or brought in. 1 stamp and 1 sound removed on another device were taken out of the library.")
+        XCTAssertTrue(fourth.libraryChangedHere, "the lists on screen have to be read again")
         XCTAssertEqual(b.library.load().stamps, [boat], "the stamp is gone from the other device too")
         XCTAssertEqual(b.library.load().sounds, [creak])
         XCTAssertFalse(fm.fileExists(atPath: b.library.stampDrawingURL(keeper.id).path))
@@ -744,6 +747,348 @@ final class SyncTests: XCTestCase {
         try a.sync()
         XCTAssertEqual(a.library.load().stamps, [boat], "and it does not come back")
         XCTAssertEqual(try contents(of: a.engine.libraryDirectory).count, 4)
+    }
+
+    func testActionsAndCharactersTravelBothWaysWithEveryFile() throws {
+        let wave = try action("Wave", frames: 3, in: a.library, mark: 1)
+        let anna = try a.library.addCast(name: "Anna", picture: Data([10]), open: Data([11]), width: 200, height: 500)
+        let nod = try action("Nod", frames: 2, in: b.library, mark: 2)
+        let ben = try b.library.addCast(name: "Ben", picture: Data([20]), open: Data([21]), shut: Data([22]), width: 210, height: 480)
+
+        let first = try a.sync()
+        XCTAssertEqual([first.actionsSent, first.castSent, first.actionsAdded, first.castAdded], [1, 1, 0, 0])
+        XCTAssertEqual(first.filesCopied, 8, "two files for each of the action's three frames, and the character's two pictures")
+        XCTAssertEqual(first.summary, "No projects were sent or brought in. 1 action and 1 character were sent to the sync folder.")
+        XCTAssertFalse(first.libraryChangedHere)
+        let second = try b.sync()
+        XCTAssertEqual([second.actionsAdded, second.castAdded, second.actionsSent, second.castSent], [1, 1, 1, 1])
+        XCTAssertEqual(second.filesCopied, 15, "eight in, and out the four files of Nod and Ben's three pictures")
+        XCTAssertEqual(second.summary, "No projects were sent or brought in. 1 action and 1 character were added to the library, 1 action and 1 character were sent to the sync folder.")
+        XCTAssertTrue(second.libraryChangedHere)
+        let third = try a.sync()
+        XCTAssertEqual([third.actionsAdded, third.castAdded, third.actionsSent, third.castSent, third.filesCopied], [1, 1, 0, 0, 7])
+        XCTAssertEqual(first.warnings + second.warnings + third.warnings, [])
+
+        XCTAssertEqual(a.library.load().actions, [wave, nod])
+        XCTAssertEqual(b.library.load().actions, [nod, wave], "what was here stays in place, and what is new goes to the end")
+        XCTAssertEqual(a.library.load().cast, [anna, ben])
+        XCTAssertEqual(b.library.load().cast, [ben, anna])
+        var onA = try contents(of: a.library.root)
+        var onB = try contents(of: b.library.root)
+        var inHome = try contents(of: a.engine.libraryDirectory)
+        XCTAssertEqual(onA.count, 16, "library.json, ten files of the two actions and five pictures of the two characters")
+        for index in [onA.removeValue(forKey: "library.json"), onB.removeValue(forKey: "library.json"), inHome.removeValue(forKey: "library.json")] {
+            let listed = try JSONDecoder().decode(LibraryIndex.self, from: try XCTUnwrap(index))
+            XCTAssertEqual(listed.actions.sorted { $0.name > $1.name }, [wave, nod], "with the number of frames and how long each shows")
+            XCTAssertEqual(Set(listed.cast.map(\.id)), [anna.id, ben.id])
+        }
+        XCTAssertEqual(onA, onB, "every file came along unchanged")
+        XCTAssertEqual(inHome, onA)
+        XCTAssertEqual(onB["actions/\(wave.id.uuidString)/2.png"], Data([1, 2]))
+        XCTAssertEqual(onB["actions/\(wave.id.uuidString)/2.drawing"], Data([1, 2, 9]), "the frames as they were drawn come along too")
+        XCTAssertEqual(onA["cast/\(ben.id.uuidString).shut.png"], Data([22]))
+        XCTAssertNil(onB["cast/\(anna.id.uuidString).shut.png"], "a character without a picture with the eyes shut gets none")
+
+        let dates = [try modified(in: home), try modified(in: a.library.root), try modified(in: b.library.root)]
+        Thread.sleep(forTimeInterval: 0.05)
+        for device in [a!, b!] {
+            let report = try device.sync()
+            XCTAssertEqual(report.filesCopied, 0)
+            XCTAssertEqual(report.summary, "Nothing had changed.")
+        }
+        XCTAssertEqual([try modified(in: home), try modified(in: a.library.root), try modified(in: b.library.root)], dates, "a run with nothing to do writes no file and no index")
+    }
+
+    func testARemovedActionOrCharacterGoesFromTheFolderAndFromTheOtherDevice() throws {
+        let wave = try action("Wave", frames: 2, in: a.library, mark: 1)
+        let nod = try action("Nod", frames: 2, in: a.library, mark: 2)
+        let anna = try a.library.addCast(name: "Anna", picture: Data([10]), open: Data([11]), shut: Data([12]), width: 200, height: 500)
+        let ben = try a.library.addCast(name: "Ben", picture: Data([20]), width: 210, height: 480)
+        try a.sync()
+        try b.sync()
+        XCTAssertEqual(b.library.load(), a.library.load())
+
+        // A removes an action, and B removes a character before it has synced again.
+        try a.library.removeAction(wave.id)
+        try SyncEngine.noteRemoved(action: wave.id, stateFile: a.stateFile)
+        try b.library.removeCast(anna.id)
+        try SyncEngine.noteRemoved(cast: anna.id, stateFile: b.stateFile)
+        XCTAssertEqual(SyncEngine.readState(a.stateFile)?.waiting.actions.map(\.id), [wave.id])
+        XCTAssertEqual(SyncEngine.readState(b.stateFile)?.waiting.cast.map(\.id), [anna.id])
+
+        let fm = FileManager.default
+        let shared = LibraryStore(root: a.engine.libraryDirectory)
+        let fromA = try a.sync()
+        XCTAssertEqual(fromA.warnings, [])
+        XCTAssertEqual(shared.load().actions, [nod], "the sync folder's library no longer lists it")
+        XCTAssertFalse(fm.fileExists(atPath: shared.actionDirectory(wave.id).path), "and its folder is gone with every picture")
+        XCTAssertEqual(SyncEngine.readState(a.stateFile)?.waiting.actions, [], "the removal is passed on and no longer waits")
+
+        let onB = try b.sync()
+        XCTAssertEqual([onB.actionsRemoved, onB.castRemoved, onB.stampsRemoved, onB.soundsRemoved], [1, 0, 0, 0])
+        XCTAssertEqual([onB.actionsAdded, onB.castAdded, onB.actionsSent, onB.castSent], [0, 0, 0, 0])
+        XCTAssertEqual(onB.summary, "No projects were sent or brought in. 1 action removed on another device was taken out of the library.")
+        XCTAssertTrue(onB.libraryChangedHere)
+        XCTAssertEqual(b.library.load().actions, [nod], "the action is gone from the other device too")
+        XCTAssertFalse(fm.fileExists(atPath: b.library.actionDirectory(wave.id).path))
+        XCTAssertEqual(shared.load().cast, [ben], "and B's own removal went to the sync folder in the same run")
+        for picture in [shared.castImageURL(anna.id), shared.castOpenURL(anna.id), shared.castShutURL(anna.id)] {
+            XCTAssertFalse(fm.fileExists(atPath: picture.path), picture.lastPathComponent)
+        }
+        let listed = try ProjectStore.decoder.decode(SyncRemovals.self, from: Data(contentsOf: a.engine.removalsFile))
+        XCTAssertEqual([listed.actions.map(\.id), listed.cast.map(\.id)], [[wave.id], [anna.id]])
+        XCTAssertEqual(listed.projects + listed.stamps + listed.sounds, [])
+        XCTAssertEqual(SyncEngine.readState(b.stateFile)?.waiting, SyncRemovals())
+
+        let onA = try a.sync()
+        XCTAssertEqual([onA.actionsRemoved, onA.castRemoved], [0, 1])
+        XCTAssertEqual(onA.summary, "No projects were sent or brought in. 1 character removed on another device was taken out of the library.")
+        XCTAssertEqual(a.library.load().cast, [ben])
+        for picture in [a.library.castImageURL(anna.id), a.library.castOpenURL(anna.id), a.library.castShutURL(anna.id)] {
+            XCTAssertFalse(fm.fileExists(atPath: picture.path), picture.lastPathComponent)
+        }
+        XCTAssertEqual(a.library.load().actions, [nod], "and the removed action does not come back")
+        XCTAssertEqual(try contents(of: a.library.root), try contents(of: b.library.root))
+        XCTAssertEqual(try contents(of: a.engine.libraryDirectory), try contents(of: a.library.root), "the sync folder holds what the devices hold: one action with four files, one picture and library.json")
+        XCTAssertEqual(try contents(of: a.library.root).count, 6)
+        XCTAssertEqual(try b.sync().summary, "Nothing had changed.")
+    }
+
+    func testACharactersChangedSettingsReachTheOtherDeviceAndNoPictureIsWrittenAgain() throws {
+        try a.library.addCast(name: "Anna", picture: Data([10]), open: Data([11]), width: 200, height: 500)
+        try a.sync()
+        try b.sync()
+        XCTAssertNil(b.library.load().cast[0].changedAt, "a character as it was made carries no date")
+        let pictures = [a.library.root, b.library.root, a.engine.libraryDirectory].map { $0.appendingPathComponent("cast", isDirectory: true) }
+        let dates = try pictures.map { try modified(in: $0) }
+        XCTAssertEqual(dates.map(\.count), [2, 2, 2])
+        Thread.sleep(forTimeInterval: 0.05)
+
+        // B gives her another name, voice and bubble.
+        let day = Date(timeIntervalSince1970: 1_800_000_000)
+        var changed = b.library.load().cast[0]
+        changed.name = "Anna B."
+        changed.voiceEffect = .high
+        changed.bubbleColor = .yellow
+        try b.library.updateCast(changed, date: day)
+        let sent = try b.sync()
+        XCTAssertEqual([sent.castUpdatesSent, sent.castUpdated, sent.castSent, sent.castAdded, sent.filesCopied], [1, 0, 0, 0, 0])
+        XCTAssertEqual(sent.summary, "No projects were sent or brought in. Changes to 1 character were sent to the sync folder.")
+        XCTAssertFalse(sent.libraryChangedHere)
+        let got = try a.sync()
+        XCTAssertEqual([got.castUpdated, got.castUpdatesSent, got.castSent, got.castAdded, got.filesCopied], [1, 0, 0, 0, 0])
+        XCTAssertEqual(got.summary, "No projects were sent or brought in. Changes to 1 character were brought in.")
+        XCTAssertTrue(got.libraryChangedHere)
+        var arrived = a.library.load().cast[0]
+        XCTAssertEqual(arrived, b.library.load().cast[0])
+        XCTAssertEqual([arrived.name, arrived.voiceEffect.rawValue, arrived.bubbleColor.rawValue], ["Anna B.", "high", "yellow"])
+        XCTAssertEqual(try XCTUnwrap(arrived.changedAt).timeIntervalSince(day), 0, accuracy: 0.001)
+        XCTAssertTrue(arrived.hasOpen)
+
+        // Both change her before either syncs. The later change wins as one set, whoever syncs first.
+        arrived.name = "Annie"
+        try a.library.updateCast(arrived, date: day.addingTimeInterval(60))
+        changed = b.library.load().cast[0]
+        changed.voiceSound = .phone
+        try b.library.updateCast(changed, date: day.addingTimeInterval(120))
+        XCTAssertEqual(try a.sync().castUpdatesSent, 1, "the sync folder still holds the older settings")
+        let later = try b.sync()
+        XCTAssertEqual([later.castUpdatesSent, later.castUpdated], [1, 0])
+        XCTAssertEqual(try a.sync().castUpdated, 1)
+        var settled = a.library.load().cast[0]
+        XCTAssertEqual(settled, b.library.load().cast[0])
+        XCTAssertEqual(settled.name, "Anna B.", "B never saw the new name, and B's change was the later one")
+        XCTAssertEqual(settled.voiceSound, .phone)
+
+        // The earlier change also loses when its device syncs last.
+        settled.bubbleFont = .chalkboard
+        try a.library.updateCast(settled, date: day.addingTimeInterval(240))
+        changed = b.library.load().cast[0]
+        changed.name = "Too early"
+        try b.library.updateCast(changed, date: day.addingTimeInterval(180))
+        XCTAssertEqual(try a.sync().castUpdatesSent, 1)
+        let lost = try b.sync()
+        XCTAssertEqual([lost.castUpdated, lost.castUpdatesSent], [1, 0])
+        XCTAssertEqual(b.library.load().cast, a.library.load().cast)
+        XCTAssertEqual(b.library.load().cast[0].name, "Anna B.")
+        XCTAssertEqual(b.library.load().cast[0].bubbleFont, .chalkboard)
+        XCTAssertEqual(LibraryStore(root: a.engine.libraryDirectory).load().cast, a.library.load().cast)
+
+        XCTAssertEqual(try pictures.map { try modified(in: $0) }, dates, "through all of it no picture was written again, on either device or in the sync folder")
+        let indexes = [try modified(in: home), try modified(in: a.library.root), try modified(in: b.library.root)]
+        Thread.sleep(forTimeInterval: 0.05)
+        for device in [a!, b!] {
+            XCTAssertEqual(try device.sync().summary, "Nothing had changed.")
+        }
+        XCTAssertEqual([try modified(in: home), try modified(in: a.library.root), try modified(in: b.library.root)], indexes, "and the settled date is the same on every side, so nothing is written twice")
+    }
+
+    func testACharactersSettingsNeverTakeAPictureAlongAndTheFolderWinsATie() throws {
+        try a.library.addCast(name: "Anna", picture: Data([10]), width: 200, height: 500)
+        try a.sync()
+        try b.sync()
+        // B lists a picture with the eyes shut that A and the sync folder do not have, and other settings with no
+        // date on either side. The app does not make this; a library put back from a backup could.
+        var index = b.library.load()
+        index.cast[0].hasShut = true
+        index.cast[0].voiceEffect = .low
+        try b.library.save(index)
+        try Data([12]).write(to: b.library.castShutURL(index.cast[0].id))
+
+        let tie = try b.sync()
+        XCTAssertEqual([tie.castUpdated, tie.castUpdatesSent, tie.filesCopied], [1, 0, 0], "with no later date on this device, the sync folder's settings stay")
+        var onB = b.library.load().cast[0]
+        XCTAssertEqual(onB.voiceEffect, .normal)
+        XCTAssertTrue(onB.hasShut, "which pictures it has is left as this device lists it")
+
+        onB.bubbleColor = .night
+        try b.library.updateCast(onB, date: Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(try b.sync().castUpdatesSent, 1)
+        XCTAssertEqual(try a.sync().castUpdated, 1)
+        let onA = a.library.load().cast[0]
+        XCTAssertEqual(onA.bubbleColor, .night)
+        XCTAssertFalse(onA.hasShut, "A is not told of a picture it has no file for")
+        XCTAssertFalse(LibraryStore(root: a.engine.libraryDirectory).load().cast[0].hasShut)
+        XCTAssertTrue(b.library.load().cast[0].hasShut)
+        XCTAssertEqual(try Data(contentsOf: b.library.castShutURL(onA.id)), Data([12]), "and B keeps its picture")
+        XCTAssertEqual(try b.sync().summary, "Nothing had changed.")
+
+        // The same date on both sides and other settings, as after a library put back from a backup.
+        index = b.library.load()
+        index.cast[0].voiceSound = .robot
+        try b.library.save(index)
+        let same = try b.sync()
+        XCTAssertEqual([same.castUpdated, same.castUpdatesSent], [1, 0], "the sync folder's settings stay again")
+        XCTAssertEqual(b.library.load().cast[0].voiceSound, VoiceSound.none)
+        XCTAssertEqual(try a.sync().summary, "Nothing had changed.")
+    }
+
+    func testRemovalListsFromBeforeActionsAndTheCastSyncedStillRead() throws {
+        let keeper = try a.library.addStamp(name: "Keeper", drawing: Data([1, 2]), image: Data([3]), width: 320, height: 480)
+        let wave = try action("Wave", frames: 2, in: a.library, mark: 1)
+        let hill = try a.store.create(title: "Hill")
+        try a.sync()
+        try b.sync()
+
+        // removed.json and B's own record as 0.13.0 wrote them: three lists each.
+        var old = SyncRemovals()
+        old.stamps = [SyncRemoval(id: keeper.id, date: Date(timeIntervalSince1970: 1_800_000_000))]
+        var removed = try XCTUnwrap(JSONSerialization.jsonObject(with: SyncEngine.encoder.encode(old)) as? [String: Any])
+        removed["actions"] = nil
+        removed["cast"] = nil
+        XCTAssertEqual(Set(removed.keys), ["projects", "sounds", "stamps"])
+        try JSONSerialization.data(withJSONObject: removed).write(to: a.engine.removalsFile)
+        var record = try json(at: b.stateFile)
+        var waiting = try XCTUnwrap(record["waiting"] as? [String: Any])
+        waiting["actions"] = nil
+        waiting["cast"] = nil
+        waiting["stamps"] = [["id": UUID().uuidString, "date": "2026-12-01T10:00:00.000Z"]]
+        record["waiting"] = waiting
+        try JSONSerialization.data(withJSONObject: record).write(to: b.stateFile)
+
+        let read = try XCTUnwrap(SyncEngine.readState(b.stateFile), "the older record still reads")
+        XCTAssertEqual(read.bases.count, 1)
+        XCTAssertEqual(read.waiting.stamps.count, 1)
+        XCTAssertEqual(read.waiting.actions + read.waiting.cast, [])
+
+        try b.library.removeAction(wave.id)
+        try SyncEngine.noteRemoved(action: wave.id, stateFile: b.stateFile)
+        let noted = try XCTUnwrap(SyncEngine.readState(b.stateFile))
+        XCTAssertEqual(noted.bases, read.bases, "noting a removal in an older record keeps what it held")
+        XCTAssertEqual(noted.waiting.stamps, read.waiting.stamps)
+        XCTAssertEqual(noted.waiting.actions.map(\.id), [wave.id])
+
+        let report = try b.sync()
+        XCTAssertEqual(report.warnings, [])
+        XCTAssertEqual(report.pushed + report.pulled + report.keptBoth, [], "the base of the project was read, so it is not compared from the start")
+        XCTAssertEqual(report.stampsRemoved, 1, "the removal the older removed.json lists is carried out")
+        XCTAssertTrue(b.library.load().stamps.isEmpty)
+        let listed = try ProjectStore.decoder.decode(SyncRemovals.self, from: Data(contentsOf: a.engine.removalsFile))
+        XCTAssertEqual(listed.stamps.map(\.id).first, keeper.id, "what the older file listed is still listed")
+        XCTAssertEqual(listed.stamps.count, 2)
+        XCTAssertEqual(listed.actions.map(\.id), [wave.id])
+        XCTAssertEqual(listed.cast + listed.projects + listed.sounds, [])
+        XCTAssertEqual(Set(try json(at: a.engine.removalsFile).keys), ["actions", "cast", "projects", "sounds", "stamps"])
+        XCTAssertEqual(SyncEngine.readState(b.stateFile)?.waiting, SyncRemovals())
+
+        let onA = try a.sync()
+        XCTAssertEqual([onA.stampsRemoved, onA.actionsRemoved], [1, 1])
+        XCTAssertEqual(a.library.load(), LibraryIndex())
+        XCTAssertEqual(a.store.list().map(\.id), [hill.id])
+    }
+
+    func testAnIndexRewrittenByAVersionWithoutActionsAndCastTakesNothingFromADevice() throws {
+        let keeper = try a.library.addStamp(name: "Keeper", drawing: Data([1, 2]), image: Data([3]), width: 320, height: 480)
+        let wave = try action("Wave", frames: 2, in: a.library, mark: 1)
+        let anna = try a.library.addCast(name: "Anna", picture: Data([10]), open: Data([11]), width: 200, height: 500)
+        try a.sync()
+        try b.sync()
+        // What 0.7.0 to 0.12.0 do when they send a stamp of their own: they read library.json, keep the two
+        // lists they know and write those back. The pictures in actions and cast are not touched. Format 2 keeps
+        // those versions out, but a folder can have been written this way before it was marked.
+        let index = a.engine.libraryDirectory.appendingPathComponent("library.json")
+        var object = try json(at: index)
+        object["actions"] = nil
+        object["cast"] = nil
+        try JSONSerialization.data(withJSONObject: object).write(to: index)
+        var files = try contents(of: a.engine.libraryDirectory)
+        files["library.json"] = nil
+        XCTAssertEqual(files.count, 8)
+
+        let report = try a.sync()
+        XCTAssertEqual(report.warnings, [])
+        XCTAssertEqual([report.actionsRemoved, report.castRemoved, report.stampsRemoved], [0, 0, 0], "an entry missing from the sync folder's list is not a removal")
+        XCTAssertEqual(a.library.load().actions, [wave])
+        XCTAssertEqual(a.library.load().cast, [anna])
+        XCTAssertEqual([report.actionsSent, report.castSent, report.stampsSent], [1, 1, 0], "the first device that has them lists them in the sync folder again")
+        let shared = LibraryStore(root: a.engine.libraryDirectory)
+        XCTAssertEqual(shared.load().stamps, [keeper])
+        XCTAssertEqual(shared.load().actions, [wave])
+        XCTAssertEqual(shared.load().cast, [anna])
+        var after = try contents(of: a.engine.libraryDirectory)
+        after["library.json"] = nil
+        XCTAssertEqual(after, files)
+
+        XCTAssertEqual(try b.sync().summary, "Nothing had changed.")
+        XCTAssertEqual(b.library.load(), a.library.load())
+        let c = device("iPad C")
+        let onC = try c.sync()
+        XCTAssertEqual([onC.stampsAdded, onC.actionsAdded, onC.castAdded], [1, 1, 1])
+        XCTAssertEqual(try contents(of: c.library.root), try contents(of: a.library.root))
+    }
+
+    func testAnActionWhoseCountOfPicturesCannotBeRightIsLeftOut() throws {
+        let wave = try action("Wave", frames: 2, in: a.library, mark: 1)
+        try a.sync()
+        let index = a.engine.libraryDirectory.appendingPathComponent("library.json")
+        // A damaged library.json in the sync folder. A count below zero used to end the app where the files are listed.
+        for count in [-1, 0, 2_000_000_000] {
+            var object = try json(at: index)
+            var actions = try XCTUnwrap(object["actions"] as? [[String: Any]])
+            actions[0]["frames"] = count
+            object["actions"] = actions
+            try JSONSerialization.data(withJSONObject: object).write(to: index)
+            let report = try b.sync()
+            XCTAssertEqual(report.actionsAdded, 0, "\(count)")
+            XCTAssertEqual(report.filesCopied, 0, "\(count)")
+            XCTAssertEqual(report.warnings, [], "\(count)")
+            XCTAssertTrue(b.library.load().actions.isEmpty, "\(count)")
+        }
+        XCTAssertEqual(a.library.load().actions, [wave])
+
+        // The same in a device's own library: the action is not sent, and nothing else is held up.
+        let c = device("iPad C")
+        let nod = try action("Nod", frames: 2, in: c.library, mark: 2)
+        let stamp = try c.library.addStamp(name: "Kite", drawing: Data([1]), image: Data([2]), width: 10, height: 10)
+        var own = c.library.load()
+        own.actions[0].frames = -3
+        try c.library.save(own)
+        let sent = try c.sync()
+        XCTAssertEqual([sent.actionsSent, sent.stampsSent], [0, 1])
+        XCTAssertEqual(sent.warnings, [])
+        let shared = LibraryStore(root: a.engine.libraryDirectory).load()
+        XCTAssertFalse(shared.actions.contains { $0.id == nod.id })
+        XCTAssertEqual(shared.stamps, [stamp])
     }
 
     // MARK: The home
@@ -774,6 +1119,50 @@ final class SyncTests: XCTestCase {
         try Data([0]).write(to: far.appendingPathComponent(".DrawStory sync.json.icloud"))
         XCTAssertEqual(SyncEngine.home(in: far), far)
         XCTAssertEqual(SyncEngine.home(in: root.appendingPathComponent("Missing", isDirectory: true)).lastPathComponent, "DrawStory")
+    }
+
+    func testAHomeFromAnOlderFormatIsMarkedSoThatOlderVersionsRefuseIt() throws {
+        let hill = try filledProject(in: a.store, title: "Hill")
+        try a.sync()
+        try b.sync()
+        // The home as 0.7.0 to 0.13.0 made it: format 1 in the marker.
+        let file = home.appendingPathComponent("DrawStory sync.json")
+        var marker = try json(at: file)
+        let id = try XCTUnwrap(marker["id"] as? String)
+        marker["format"] = 1
+        try JSONSerialization.data(withJSONObject: marker).write(to: file)
+        let bases = try XCTUnwrap(SyncEngine.readState(a.stateFile)?.bases)
+        var inHome = try contents(of: home)
+        inHome["DrawStory sync.json"] = nil
+
+        let report = try a.sync()
+        XCTAssertEqual(report.summary, "Nothing had changed.")
+        XCTAssertEqual(report.warnings, [])
+        marker = try json(at: file)
+        XCTAssertEqual(marker["format"] as? Int, 2, "0.13.0 and earlier read this as a newer home and change nothing in it")
+        XCTAssertEqual(marker["id"] as? String, id, "the home keeps its id")
+        XCTAssertEqual(SyncEngine.readState(a.stateFile)?.bases, bases, "so this device's record of it stays good")
+        var after = try contents(of: home)
+        after["DrawStory sync.json"] = nil
+        XCTAssertEqual(after, inHome, "nothing else in the home is touched")
+
+        // The other device finds the new number and goes on from its own record: nothing is compared from the start.
+        try edit(hill.id, on: a, text: "Changed after the mark", drawing: [6])
+        try a.sync()
+        let onB = try b.sync()
+        XCTAssertEqual(onB.pulled, ["Hill"])
+        XCTAssertEqual(onB.keptBoth + onB.warnings, [])
+        let written = try modified(in: home)["DrawStory sync.json"]
+        Thread.sleep(forTimeInterval: 0.05)
+        try b.sync()
+        XCTAssertEqual(try modified(in: home)["DrawStory sync.json"], written, "the marker is written once, not on every run")
+
+        // A marker of the older format that names no id gets one with the new number.
+        try Data("{\"format\": 1}".utf8).write(to: file)
+        try a.sync()
+        marker = try json(at: file)
+        XCTAssertEqual(marker["format"] as? Int, 2)
+        XCTAssertNotNil((marker["id"] as? String).flatMap { UUID(uuidString: $0) })
     }
 
     func testAFileThatIsNotDownloadedYetIsListedUnderItsOwnName() {
@@ -860,11 +1249,15 @@ final class SyncTests: XCTestCase {
         let project = UUID()
         let stamp = UUID()
         let sound = UUID()
+        let action = UUID()
+        let member = UUID()
         let early = Date(timeIntervalSince1970: 1_800_000_000.123)
         let late = Date(timeIntervalSince1970: 1_800_000_060.457)
         try SyncEngine.noteRemoved(project: project, date: early, stateFile: file)
         try SyncEngine.noteRemoved(stamp: stamp, date: early, stateFile: file)
         try SyncEngine.noteRemoved(sound: sound, date: late, stateFile: file)
+        try SyncEngine.noteRemoved(action: action, date: early, stateFile: file)
+        try SyncEngine.noteRemoved(cast: member, date: late, stateFile: file)
         try SyncEngine.noteRemoved(project: project, date: late, stateFile: file)
 
         var state = try XCTUnwrap(SyncEngine.readState(file))
@@ -872,10 +1265,12 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(state.waiting.projects[0].date.timeIntervalSince(late), 0, accuracy: 0.0005)
         XCTAssertEqual(state.waiting.stamps.map(\.id), [stamp])
         XCTAssertEqual(state.waiting.sounds.map(\.id), [sound])
+        XCTAssertEqual(state.waiting.actions.map(\.id), [action])
+        XCTAssertEqual(state.waiting.cast.map(\.id), [member])
         XCTAssertNil(SyncEngine.lastRun(stateFile: file), "noting a removal is not a run")
         let written = try json(at: file)
         XCTAssertEqual(Set(written.keys), ["bases", "waiting"])
-        XCTAssertEqual(Set(try XCTUnwrap(written["waiting"] as? [String: Any]).keys), ["projects", "sounds", "stamps"])
+        XCTAssertEqual(Set(try XCTUnwrap(written["waiting"] as? [String: Any]).keys), ["actions", "cast", "projects", "sounds", "stamps"])
 
         // The record is read and written again for every change. A date must not move while that happens.
         try SyncEngine.updateState(at: file) { $0.bases[project.uuidString] = early }
@@ -920,6 +1315,28 @@ final class SyncTests: XCTestCase {
         report.movedToRemoved = ["Hill", "Kite"]
         report.stampsSent = 3
         XCTAssertEqual(report.summary, "No projects were sent or brought in. 2 projects removed on this device were moved to Removed in the sync folder, 1 sound was added to the library, 3 stamps were sent to the sync folder.")
+
+        report = SyncReport()
+        XCTAssertFalse(report.libraryChangedHere)
+        report.stampsAdded = 2
+        report.actionsAdded = 1
+        XCTAssertEqual(report.summary, "No projects were sent or brought in. 2 stamps and 1 action were added to the library.")
+        report.soundsAdded = 1
+        report.castAdded = 3
+        XCTAssertEqual(report.summary, "No projects were sent or brought in. 2 stamps, 1 sound, 1 action and 3 characters were added to the library.")
+        XCTAssertTrue(report.libraryChangedHere)
+        report = SyncReport()
+        report.castSent = 1
+        XCTAssertEqual(report.summary, "No projects were sent or brought in. 1 character was sent to the sync folder.")
+        XCTAssertFalse(report.libraryChangedHere, "what went to the sync folder changed nothing here")
+        report.castUpdated = 2
+        report.castUpdatesSent = 1
+        report.actionsRemoved = 1
+        XCTAssertEqual(report.summary, "No projects were sent or brought in. 1 character was sent to the sync folder, changes to 2 characters were brought in, changes to 1 character were sent to the sync folder, 1 action removed on another device was taken out of the library.")
+        report = SyncReport()
+        report.castRemoved = 2
+        XCTAssertEqual(report.summary, "No projects were sent or brought in. 2 characters removed on another device were taken out of the library.")
+        XCTAssertTrue(report.libraryChangedHere)
     }
 
     // MARK: Helpers
@@ -972,6 +1389,14 @@ final class SyncTests: XCTestCase {
         // Dates lose everything after the millisecond on disk, and the sync compares what is on disk.
         Thread.sleep(forTimeInterval: 0.02)
         return try store.load(project.id)
+    }
+
+    /// An action of `frames` pictures kept in a library. `mark` is the first byte of each of its files, so the
+    /// files of two actions differ.
+    private func action(_ name: String, frames: Int, in library: LibraryStore, mark: UInt8) throws -> ActionInfo {
+        let pictures = (0..<frames).map { Data([mark, UInt8($0)]) }
+        let drawings = (0..<frames).map { Data([mark, UInt8($0), 9]) }
+        return try XCTUnwrap(library.addAction(name: name, pictures: pictures, drawings: drawings, width: 120, height: 300, hold: 3))
     }
 
     /// Changes the first panel's text and drawing and saves the project, later than its last save. Returns the

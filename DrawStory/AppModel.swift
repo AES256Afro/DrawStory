@@ -42,6 +42,8 @@ final class AppModel {
         }
         library.onRemoveStamp = { [weak self] id in self?.sync.noteRemoved(stamp: id) }
         library.onRemoveSound = { [weak self] id in self?.sync.noteRemoved(sound: id) }
+        library.onRemoveAction = { [weak self] id in self?.sync.noteRemoved(action: id) }
+        library.onRemoveCast = { [weak self] id in self?.sync.noteRemoved(cast: id) }
         sync.syncNow()
     }
 

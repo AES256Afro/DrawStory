@@ -317,6 +317,54 @@ final class StoryPartsTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: library.castImageURL(anna.id).path))
     }
 
+    func testACastMembersChangeDateMovesOnlyWhenASettingChanges() throws {
+        let library = LibraryStore(root: root)
+        var anna = try library.addCast(name: "Anna", picture: Data([1]), width: 200, height: 500)
+        XCTAssertNil(anna.changedAt, "a character as it was made has no date")
+        let first = Date(timeIntervalSince1970: 1_800_000_000)
+        try library.updateCast(anna, date: first)
+        XCTAssertNil(library.load().cast[0].changedAt, "a save that changes nothing leaves none")
+        anna.voiceEffect = .low
+        try library.updateCast(anna, date: first)
+        XCTAssertEqual(library.load().cast[0].changedAt, first)
+        try library.updateCast(anna, date: first.addingTimeInterval(60))
+        XCTAssertEqual(library.load().cast[0].changedAt, first, "and does not move one that is there")
+        anna.name = " Annie "
+        try library.updateCast(anna, date: first.addingTimeInterval(120))
+        XCTAssertEqual(library.load().cast[0].changedAt, first.addingTimeInterval(120))
+        XCTAssertEqual(library.load().cast[0].name, "Annie")
+        XCTAssertEqual(library.load().cast[0].voiceEffect, .low)
+
+        // A date that cannot be read counts as none, and a library.json from 0.13.0 has none.
+        for value in ["yesterday", nil] as [String?] {
+            var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: library.indexFile)) as? [String: Any])
+            var cast = try XCTUnwrap(object["cast"] as? [[String: Any]])
+            cast[0]["changedAt"] = value
+            object["cast"] = cast
+            try JSONSerialization.data(withJSONObject: object).write(to: library.indexFile)
+            let read = library.load().cast
+            XCTAssertEqual(read.map(\.name), ["Annie"], "the library still loads")
+            XCTAssertNil(read[0].changedAt)
+        }
+    }
+
+    func testABackupWithAnActionWhoseCountOfPicturesIsWrongLeavesItOut() throws {
+        let library = LibraryStore(root: root.appendingPathComponent("Library"))
+        let wave = try XCTUnwrap(library.addAction(name: "Wave", pictures: [Data([1]), Data([2])], drawings: [Data([3]), Data([4])], width: 1, height: 1))
+        let anna = try library.addCast(name: "Anna", picture: Data([1]), width: 1, height: 1)
+        let backups = root.appendingPathComponent("Backups")
+        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+        let backup = LibraryStore(root: try library.writeBackup(into: backups))
+        var damaged = backup.load()
+        damaged.actions[0].frames = -1
+        try backup.save(damaged)
+        try library.removeAction(wave.id)
+        try library.removeCast(anna.id)
+        let result = try library.mergeBackup(from: backup.root)
+        XCTAssertEqual([result.actionsAdded, result.castAdded], [0, 1], "the action is left out, and the rest still comes in")
+        XCTAssertTrue(library.load().actions.isEmpty)
+    }
+
     func testALibraryBackupBringsItsActionsAndItsCastBack() throws {
         let library = LibraryStore(root: root.appendingPathComponent("Library"))
         let wave = try XCTUnwrap(library.addAction(name: "Wave", pictures: [Data([1]), Data([2])], drawings: [Data([3]), Data([4])], width: 1, height: 1))

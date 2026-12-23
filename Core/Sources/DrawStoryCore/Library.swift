@@ -66,8 +66,11 @@ public struct CastMember: Codable, Identifiable, Equatable, Sendable {
     public var voiceSound: VoiceSound
     public var bubbleColor: BubbleColor
     public var bubbleFont: BubbleFont
+    /// When the name, voice or bubble was last changed. nil while they are as the character was made. The sync
+    /// goes by it when two devices hold different settings for one character.
+    public var changedAt: Date?
 
-    public init(id: UUID = UUID(), name: String, width: Double, height: Double, hasOpen: Bool = false, hasShut: Bool = false, voiceEffect: VoiceEffect = .normal, voiceSound: VoiceSound = .none, bubbleColor: BubbleColor = .paper, bubbleFont: BubbleFont = .standard) {
+    public init(id: UUID = UUID(), name: String, width: Double, height: Double, hasOpen: Bool = false, hasShut: Bool = false, voiceEffect: VoiceEffect = .normal, voiceSound: VoiceSound = .none, bubbleColor: BubbleColor = .paper, bubbleFont: BubbleFont = .standard, changedAt: Date? = nil) {
         self.id = id
         self.name = name
         self.width = width
@@ -78,6 +81,7 @@ public struct CastMember: Codable, Identifiable, Equatable, Sendable {
         self.voiceSound = voiceSound
         self.bubbleColor = bubbleColor
         self.bubbleFont = bubbleFont
+        self.changedAt = changedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -92,6 +96,22 @@ public struct CastMember: Codable, Identifiable, Equatable, Sendable {
         voiceSound = try c.decodeIfPresent(VoiceSound.self, forKey: .voiceSound) ?? .none
         bubbleColor = try c.decodeIfPresent(BubbleColor.self, forKey: .bubbleColor) ?? .paper
         bubbleFont = try c.decodeIfPresent(BubbleFont.self, forKey: .bubbleFont) ?? .standard
+        // A date that cannot be read counts as none. Throwing here would fail the whole library.json, and the
+        // library would come up empty.
+        changedAt = (try? c.decodeIfPresent(Date.self, forKey: .changedAt)) ?? nil
+    }
+
+    /// This member with the name, voice, bubble and change date of `other`: everything `LibraryStore.updateCast`
+    /// saves. Its pictures and their size stay.
+    func withSettings(of other: CastMember) -> CastMember {
+        var copy = self
+        copy.name = other.name
+        copy.voiceEffect = other.voiceEffect
+        copy.voiceSound = other.voiceSound
+        copy.bubbleColor = other.bubbleColor
+        copy.bubbleFont = other.bubbleFont
+        copy.changedAt = other.changedAt
+        return copy
     }
 }
 
@@ -171,9 +191,16 @@ public struct LibraryStore: Sendable {
         root.appendingPathComponent("cast", isDirectory: true).appendingPathComponent("\(id.uuidString).shut.png")
     }
 
-    /// Every file an action keeps, and every file a cast member keeps.
+    /// The most pictures an action is read with. The app keeps `Cutout.mostFrames`; the room above it is for a
+    /// later version that keeps more.
+    static let mostActionFramesRead = 1_000
+
+    /// Every file an action keeps, and every file a cast member keeps. Nothing for an action whose count of
+    /// pictures cannot be right: the count is read from a file, this library's, a backup's or a sync folder's,
+    /// and a negative one would end the app at the range.
     func actionFiles(_ action: ActionInfo) -> [URL] {
-        (0..<action.frames).flatMap { [actionImageURL(action.id, frame: $0), actionDrawingURL(action.id, frame: $0)] }
+        guard (1...LibraryStore.mostActionFramesRead).contains(action.frames) else { return [] }
+        return (0..<action.frames).flatMap { [actionImageURL(action.id, frame: $0), actionDrawingURL(action.id, frame: $0)] }
     }
 
     func castFiles(_ member: CastMember) -> [URL] {
@@ -229,17 +256,18 @@ public struct LibraryStore: Sendable {
         return member
     }
 
-    /// Saves a cast member's name, voice and bubble. Its pictures stay.
-    public func updateCast(_ member: CastMember) throws {
+    /// Saves a cast member's name, voice and bubble, with `date` as the time of the change. Its pictures stay.
+    public func updateCast(_ member: CastMember, date: Date = Date()) throws {
         var index = load()
         guard let at = index.cast.firstIndex(where: { $0.id == member.id }) else { return }
-        var kept = member
-        kept.hasOpen = index.cast[at].hasOpen
-        kept.hasShut = index.cast[at].hasShut
-        kept.width = index.cast[at].width
-        kept.height = index.cast[at].height
+        var kept = index.cast[at].withSettings(of: member)
         let trimmed = kept.name.trimmingCharacters(in: .whitespacesAndNewlines)
         kept.name = trimmed.isEmpty ? index.cast[at].name : trimmed
+        // The sync gives every device the settings with the latest date, so a save that changes nothing must
+        // not move the date: it would put this device's settings over a real change made elsewhere.
+        kept.changedAt = index.cast[at].changedAt
+        guard kept != index.cast[at] else { return }
+        kept.changedAt = date
         index.cast[at] = kept
         try save(index)
     }

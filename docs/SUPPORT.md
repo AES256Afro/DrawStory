@@ -108,7 +108,11 @@
 
 **Sync says a project was saved by a newer version, or a backup will not open on my other iPad.** Version 0.13.0 keeps things earlier versions do not know (paint layers, actions, characters and who speaks a line; before that a voice's sound and room settings, the colors picked for a project, a voice's volume and a dissolve, a voice's room and clean-up; and bubble kinds, colors and typefaces, layers, loops, scene backgrounds). An older copy of the app leaves such a project alone so that nothing in it is lost. Update the app on that iPad, then sync or open the backup again.
 
-**How do I move everything to a new iPad?** On the old iPad choose a sync folder in iCloud Drive and wait for "Synced". On the new iPad choose the same folder. Or use "Back up" on each project and "Open a backup" on the new iPad.
+**How do I move everything to a new iPad?** On the old iPad choose a sync folder in iCloud Drive and wait for "Synced". On the new iPad choose the same folder. The projects come along, and the library with its stamps, sounds, actions and characters. Or use "Back up" on each project and "Back up the library", and "Open a backup" on the new iPad.
+
+**Sync says the folder was made by a newer version of the app.** Another iPad with a newer version has synced with that folder. Versions after 0.13.0 keep actions and characters in the folder, which 0.13.0 and earlier do not know and would write over, so those versions leave the folder alone. Nothing was changed on this iPad or in the folder. Update the app on this iPad, then press "Sync now".
+
+**I changed a character on two iPads and one change is gone.** A character's name, voice and bubble sync as one set. When two iPads changed them, the set that was changed later is kept on both. Set the lost one again on either iPad. A character's pictures are never replaced by a sync.
 
 ## Setting up posting
 

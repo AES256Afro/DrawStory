@@ -193,10 +193,11 @@ public extension LibraryStore {
                                   actionsAdded: index.actions.count - before.actions.count, castAdded: index.cast.count - before.cast.count)
     }
 
-    /// Copies the files of one stamp or sound in. Returns false and copies nothing when the backup lacks one of them.
+    /// Copies the files of one stamp or sound in. Returns false and copies nothing when the backup lacks one of
+    /// them, or when there are none: `actionFiles` lists nothing for an action whose count of pictures is wrong.
     private func copyIn(_ files: [(from: URL, to: URL)]) throws -> Bool {
         let fm = FileManager.default
-        guard files.allSatisfy({ fm.fileExists(atPath: $0.from.path) }) else { return false }
+        guard !files.isEmpty, files.allSatisfy({ fm.fileExists(atPath: $0.from.path) }) else { return false }
         do {
             for file in files {
                 try fm.createDirectory(at: file.to.deletingLastPathComponent(), withIntermediateDirectories: true)
