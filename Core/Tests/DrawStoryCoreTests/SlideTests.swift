@@ -65,6 +65,16 @@ final class SlideTests: XCTestCase {
         XCTAssertEqual(PanelSlide.allCases.filter { $0 != .none }.map(\.label), ["The right", "Below", "The left", "Above"])
     }
 
+    func testThePanMovesKeepTheirNamesInAProjectFileAndReadPanOnScreen() throws {
+        var panel = Panel()
+        panel.motion = .slideLeft
+        let written = String(decoding: try JSONEncoder().encode(panel), as: UTF8.self)
+        XCTAssertTrue(written.contains("\"slideLeft\""), "the file names the move as every version has, so an older one still reads it")
+        XCTAssertEqual(try JSONDecoder().decode(Panel.self, from: Data(written.utf8)).motion, .slideLeft)
+        XCTAssertEqual(PanelMotion.slideLeft.label, "Pan left")
+        XCTAssertEqual(PanelMotion.slideRight.label, "Pan right")
+    }
+
     // MARK: In the video
 
     func testAPanelSlidesInWhileThePanelBeforeSlidesOutInTheVideo() async throws {

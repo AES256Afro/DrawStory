@@ -136,6 +136,8 @@ public struct PanelFrame: Codable, Identifiable, Equatable, Sendable {
 
 /// A slow move across a still picture, so one drawing becomes a moving shot. The picture itself stays flat.
 public enum PanelMotion: String, Codable, CaseIterable, Sendable {
+    // The two pans keep the names project files have held since 0.4.0. On screen they are "Pan left" and
+    // "Pan right" since 0.15.1, because a slide is now the move from one panel to the next (`PanelSlide`).
     case none, zoomIn, zoomOut, slideLeft, slideRight
     /// The panel shows one part of its picture for its whole length: a close-up taken from a wider drawing.
     case closeUp
@@ -145,8 +147,8 @@ public enum PanelMotion: String, Codable, CaseIterable, Sendable {
         case .none: return "None"
         case .zoomIn: return "Zoom in"
         case .zoomOut: return "Zoom out"
-        case .slideLeft: return "Slide left"
-        case .slideRight: return "Slide right"
+        case .slideLeft: return "Pan left"
+        case .slideRight: return "Pan right"
         case .closeUp: return "Close-up"
         }
     }

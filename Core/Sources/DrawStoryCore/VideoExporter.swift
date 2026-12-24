@@ -708,7 +708,7 @@ enum FramePainter {
                     let scale = 1 / visible.width
                     // A placed close part is a share of the whole picture, which in the shapes that cut the
                     // picture is wider or taller than the frame. The part takes the picture's place and the frame
-                    // then shows its middle, as it shows the middle of every panel. A slide stays a share of
+                    // then shows its middle, as it shows the middle of every panel. A pan stays a share of
                     // the frame, as it always was. Where frame and picture are the same, so are the two.
                     let whole = ofPicture ? picture : page
                     context.translateBy(x: whole.minX - (whole.minX + visible.minX * whole.width) * scale,

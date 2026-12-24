@@ -4,7 +4,7 @@ iPad app for making short drawn stories: draw a panel, record a voice for it, go
 
 A story here is a run of shots, as in a comic. Each panel is its own picture: a wide scene, a close-up of a face, two people talking, a screen with nothing but words. Nothing has to move and nothing needs a speech bubble. A panel can be a drawing, a picture with a drawing on top, or a few frames that change. The video can be the picture alone, or a square or tall short with the picture in the middle, a headline above it and the spoken line under it one word at a time.
 
-Version 0.15.0 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
+Version 0.15.1 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
 
 ## Two samples
 
@@ -16,7 +16,7 @@ Start has two sample stories under "Or open a sample and take it apart". Each is
 
 ## Screenshots
 
-Taken in the iPad Pro 11-inch simulator with a four-panel sample project, "Kite day". Every picture of a screen is from 0.13.0, except the two that show Start (the Start screen and sync): those are from 0.14.1, in which "New project" has its Empty project card and its six layouts. The two pictures of the slide are from 0.15.0. The fade picture shows its section as it was before 0.15.0 put the slide into it: the section is now called "Fade, dissolve and slide" and has four check boxes. The sample's voices and sounds are recordings of a silent room. The pictures of the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The top bar reads "saved" with the time once a project has been changed in a visit, so some pictures have it and some do not; that time is the Mac's clock, not the 9:41 of the status bar. Four pictures further down are files the app wrote, not screens, and are the ones 0.8.0 wrote: the two square video frames (the short and the text screen), the storyboard sheet and the sample's GIF.
+Taken in the iPad Pro 11-inch simulator with a four-panel sample project, "Kite day". Every picture of a screen is from 0.13.0, except the two that show Start (the Start screen and sync): those are from 0.14.1, in which "New project" has its Empty project card and its six layouts. The three frames of a slide are from a video 0.15.0 wrote. The pictures of the slide's controls, the fade and the zoom are from 0.15.1, with the pan moves under their new names. The sample's voices and sounds are recordings of a silent room. The pictures of the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The top bar reads "saved" with the time once a project has been changed in a visit, so some pictures have it and some do not; that time is the Mac's clock, not the 9:41 of the status bar. Four pictures further down are files the app wrote, not screens, and are the ones 0.8.0 wrote: the two square video frames (the short and the text screen), the storyboard sheet and the sample's GIF.
 
 | | |
 |---|---|
@@ -41,7 +41,7 @@ A text screen in a square short with bands: a panel with a black page, white wor
 
 ![A black square video frame: the headline in white capitals on top, the words Three hours later in white in the middle and a white wavy line under them](docs/screenshots/textscreen.png)
 
-![Play and mix screen: a black panel picture with white words and a thin wavy line, and in the side column, under Fade and dissolve, three checkboxes of which the third, Fade out to black at the end, is ticked](docs/screenshots/fade.png)
+![Play and mix screen: a black panel picture with white words and a thin wavy line, and in the side column, under Fade, dissolve and slide, four check boxes of which the fourth, Fade out to black at the end, is ticked](docs/screenshots/fade.png)
 
 A wide panel and a copy of it set to "Close-up": panel 1.4 is the same drawing, shown from close. Below it, the Play and mix screen where the close part is placed: here a zoom that ends on the kid (the dashed frame).
 
@@ -68,6 +68,13 @@ The storyboard sheet of the sample project, as the app wrote it (a PDF; this is 
 The sample project as the app's own GIF export wrote it (480 pixels wide, no sound):
 
 ![The sample project as an animated GIF: a kid flies a kite on a hill, the wind picks up, the kite carries the kid away, with a yellow narration box, a thought bubble, a tilted shout and a speech bubble](docs/screenshots/kite-day.gif)
+
+## New in 0.15.1
+
+- The two pan moves under "Pan, zoom or close-up" in "Play and mix" are called "Pan left" and "Pan right". They were "Slide left" and "Slide right", one section above the slide from one panel to the next that 0.15.0 added. They do what they did, and a saved project is not changed: its file names the moves as before.
+- The pictures of the slide's controls, the fade and the zoom are retaken with the new names.
+
+Checked: 368 Core tests pass, 1 of them new (a pan is written to the file under its old name and reads "Pan left" on screen). The buttons read "Pan left" and "Pan right" in the iPad Pro 11-inch simulator.
 
 ## New in 0.15.0
 
@@ -167,7 +174,7 @@ Not checked or not built in 0.13.0:
 - Paint cannot be used on a scene's background.
 - Not built: captions timed to each spoken word, several panels picked at once in Storyboard, a dark look for the controls, "Export again as last time". The iPad has no motor for a tap you can feel, so a recording's start and stop have none.
 
-## What 0.15.0 does
+## What 0.15.1 does
 
 Start:
 
@@ -251,7 +258,7 @@ Play and mix:
 - Volume for a voice: "Quieter" and "Louder" in steps of a quarter, from 25 to 400 percent of how it was recorded. A take made louder is held just under full level, never clipped. "Make every voice about as loud" measures each take where it speaks (not over its pauses) and sets the volumes so all reach the middle one of their levels.
 - Sounds for a panel: record one with the microphone or add a sound file (MP3, WAV, M4A). Each sound has a start time inside the panel (steps of 0.25 seconds) and a volume. A sound longer than its panel plays on over the next ones. "Trim silence" cuts the quiet ends off a sound, with "Undo trim".
 - Music for the whole video: one file. It repeats to the end and drops to 30% of its volume while a voice plays.
-- Pan, zoom or close-up on a panel: zoom in, zoom out, slide left, slide right, close-up. The picture stays flat; a move runs for the length of the panel. The start and end of the move are drawn over the picture.
+- Pan, zoom or close-up on a panel: zoom in, zoom out, pan left, pan right, close-up. The picture stays flat; a move runs for the length of the panel. The start and end of the move are drawn over the picture.
 - Dissolve: "Dissolve out of the panel before" mixes the last picture of the panel before into this one over the panel's first 0.6 seconds (half the panel when it is shorter), where there would be a cut. The video's length, the sound, the captions and the headline do not change. After a panel that fades out, the dissolve comes out of black. A panel dissolves in or fades in, not both, and the first panel has nothing to dissolve out of.
 - Slide: "Slide in while the panel before slides out" moves the panel before out one side and this one in from the other over the same 0.6 seconds, with a strip of page between them (white with a line along each panel's edge, black between two black pages). The panel comes in from the right, below, the left or above. In a shape with bands only the picture moves. A panel has a dissolve, a slide or a fade in, not two of them. "Use this slide on the whole scene" sets it on the scene's other panels, and the "Four panels" layout starts with it.
 - Fade: "Fade in from black at the start" and "Fade out to black at the end", each per panel. A fade takes 0.6 seconds, or half the panel when the panel is shorter. The picture fades; captions, the headline and the sound do not. A fade in on a scene's first panel is an intro, a fade out on its last an ending. The last video frame of a fade out is black. It shows in Play, in the video and in the GIF; a still picture is never faded.
@@ -398,7 +405,7 @@ Exports/<title> <date> <time>.mp4                 also .gif, .png and .srt
 
 A panel's first frame has the panel's own id.
 
-A project file written by an older version opens in 0.15.0. Once saved by it, the file is format 12. Versions 0.13.0 to 0.14.1 wrote format 11 and do not know a panel's slide. Version 0.12.0 wrote format 10 and does not know paint layers, actions, characters, speakers, words that jump out, timed moves or a voice's bass, treble and distance. Version 0.11.0 wrote format 9 and does not know a voice's sound or its room settings. Version 0.10.0 wrote format 8 and does not know the colors picked for a project. Version 0.9.0 wrote format 7 and does not know a voice's volume or a dissolve. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
+A project file written by an older version opens in 0.15.1. Once saved by 0.15.0 or later, the file is format 12. Versions 0.13.0 to 0.14.1 wrote format 11 and do not know a panel's slide. Version 0.12.0 wrote format 10 and does not know paint layers, actions, characters, speakers, words that jump out, timed moves or a voice's bass, treble and distance. Version 0.11.0 wrote format 9 and does not know a voice's sound or its room settings. Version 0.10.0 wrote format 8 and does not know the colors picked for a project. Version 0.9.0 wrote format 7 and does not know a voice's volume or a dissolve. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
 
 ## Build and test
 
