@@ -165,6 +165,52 @@ final class PaintEngineTests: XCTestCase {
         XCTAssertLessThan(alpha(leaning, 160, 100), alpha(upright, 160, 100))
     }
 
+    // MARK: The Pencil's pressure as a setting
+
+    func testThePencilsPressureIsScaledForTheHandAndBentByTheStrength() {
+        XCTAssertEqual(PencilPressure.force(share: 0.25), 0.55, accuracy: 0.0001, "as the brushes come: 2.2 times the share of the Pencil's range")
+        XCTAssertEqual(PencilPressure.force(share: 0.5), 1, "a little under half of the range is a full press")
+        XCTAssertEqual(PencilPressure.force(share: 0), PencilPressure.least, "a Pencil that only just touches still leaves a mark")
+
+        XCTAssertEqual(PencilPressure.force(share: 0.3, hand: .light), 1, accuracy: 0.0001, "a light hand presses fully at three tenths")
+        XCTAssertEqual(PencilPressure.force(share: 0.7, hand: .firm), 1, accuracy: 0.0001, "a firm hand at seven tenths")
+        XCTAssertLessThan(PencilPressure.force(share: 0.3, hand: .firm), PencilPressure.force(share: 0.3, hand: .normal))
+        XCTAssertEqual(PencilHand.allCases.map(\.label), ["Light", "Normal", "Firm"])
+
+        let touch = PencilPressure.force(share: 0.2)
+        XCTAssertEqual(touch, 0.44, accuracy: 0.0001)
+        XCTAssertEqual(PencilPressure.force(share: 0.2, strength: 2), touch * touch, accuracy: 0.0001, "at twice the strength a light touch counts for less")
+        XCTAssertGreaterThan(PencilPressure.force(share: 0.2, strength: 0.25), 0.8, "at a quarter it counts for most of a full press")
+        XCTAssertEqual(PencilPressure.force(share: 0.6, strength: 2), 1, "a full press is a full press at every strength")
+        XCTAssertEqual(PencilPressure.force(share: 0.2, strength: 99), PencilPressure.force(share: 0.2, strength: 2), "a strength past the limits is brought inside them")
+        XCTAssertEqual(PencilPressure.force(share: 0.2, strength: .nan), touch)
+
+        XCTAssertEqual(PencilPressure.force(share: 0.1, on: false), 1, "with pressure turned off every touch presses fully")
+        XCTAssertEqual(PencilPressure.force(share: .nan), 1)
+    }
+
+    func testTheEraserGetsWiderWithPressureAsItComesAndKeepsOneWidthWhenToldTo() {
+        func rubbed(_ eraser: PaintBrush, force: Double) -> PaintSurface {
+            let s = surface()
+            line(on: s, brush(.paint, size: 80, grain: 0, pressureSize: false))
+            line(on: s, eraser, force: force)
+            return s
+        }
+        XCTAssertTrue(PaintBrush.standard(.eraser).pressureSize, "the eraser comes with pressure on")
+        let painted = surface()
+        line(on: painted, brush(.paint, size: 80, grain: 0, pressureSize: false))
+        XCTAssertGreaterThan(alpha(painted, 160, 86), 200)
+
+        let firm = rubbed(.standard(.eraser), force: 1)
+        let light = rubbed(.standard(.eraser), force: 0.1)
+        XCTAssertLessThan(alpha(firm, 160, 86), 40, "a firm rub clears 14 pixels out from its line")
+        XCTAssertGreaterThan(alpha(light, 160, 86), 200, "a light one leaves that far out alone")
+        XCTAssertLessThan(alpha(light, 160, 100), 40, "and still clears under the tip")
+
+        let even = rubbed(brush(.eraser, pressureSize: false), force: 0.1)
+        XCTAssertLessThan(alpha(even, 160, 86), 40, "with the eraser's pressure off a light rub is as wide as a firm one")
+    }
+
     // MARK: Wet brushes and the eraser
 
     func testOilDragsTheColorItCrossesAlongAndPaintDoesNot() {

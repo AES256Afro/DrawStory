@@ -413,6 +413,50 @@ struct WorkSettings: View {
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
 
+            SectionLabel("Apple Pencil").padding(.top, 4)
+            pencilChoice("A double tap on its side", now: settings.pencilDoubleTap) { settings.setPencilDoubleTap($0) }
+            pencilChoice("A squeeze (Apple Pencil Pro)", now: settings.pencilSqueeze) { settings.setPencilSqueeze($0) }
+            Text("While drawing. Eraser switches to the eraser, and the same gesture again goes back to the brush used before it. A double tap needs an Apple Pencil Pro or the 2nd generation.")
+                .font(.brand(14))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+            if let page = URL(string: "https://support.apple.com/guide/ipad/draw-with-apple-pencil-ipadc55b6c7a/ipados") {
+                Link(destination: page) {
+                    Text("If a gesture does nothing, the iPad may have it turned off: Settings, Apple Pencil, then Double Tap or Squeeze")
+                        .font(.brand(14, .semibold))
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+            }
+
+            SectionLabel("Pencil pressure").padding(.top, 4)
+            CheckBox(isOn: settings.pencilPressure, label: "Pressing harder changes the mark") {
+                settings.setPencilPressure(!settings.pencilPressure)
+            }
+            if settings.pencilPressure {
+                StepGauge(title: "How much pressing changes it", value: "\(Int((settings.pencilStrength * 100).rounded())) %",
+                          share: (settings.pencilStrength - PencilPressure.strengths.lowerBound) / (PencilPressure.strengths.upperBound - PencilPressure.strengths.lowerBound),
+                          fontSize: 14, canLess: settings.pencilStrength > PencilPressure.strengths.lowerBound + 0.001, canMore: settings.pencilStrength < PencilPressure.strengths.upperBound - 0.001,
+                          less: { settings.setPencilStrength(settings.pencilStrength - 0.25) }, more: { settings.setPencilStrength(settings.pencilStrength + 0.25) })
+                Text("How hard you press")
+                    .font(.brand(15, .semibold))
+                    .foregroundStyle(Theme.ink)
+                HStack(spacing: 6) {
+                    ForEach(PencilHand.allCases, id: \.self) { hand in
+                        Button { settings.setPencilHand(hand) } label: { Text(hand.label).lineLimit(1).minimumScaleFactor(0.8) }
+                            .buttonStyle(FlatButtonStyle(kind: settings.pencilHand == hand ? .dark : .plain, fontSize: 14, fill: true))
+                            .accessibilityLabel("How hard you press: \(hand.label)")
+                            .accessibilityAddTraits(settings.pencilHand == hand ? .isSelected : [])
+                    }
+                }
+            }
+            Text(settings.pencilPressure
+                 ? "The two settings are for the paint brushes and for the eraser on a paint layer. 100 % is how the brushes come; more makes a light touch thinner and fainter, less makes the marks differ less. Light counts a soft touch as pressing fully, Firm asks for a hard one. What pressing changes is set for each brush, and for the eraser, under Brush settings. The line brushes are the iPad's own and follow pressure their own way."
+                 : "A paint brush and the eraser now work as if pressed fully. A line brush leaves one even width: the line is evened out when the Pencil lifts.")
+                .font(.brand(14))
+                .foregroundStyle(Theme.mute)
+                .fixedSize(horizontal: false, vertical: true)
+
             SectionLabel("Guides over the page").padding(.top, 4)
             HStack(spacing: 6) {
                 ForEach(PageGuides.allCases, id: \.self) { guides in
@@ -442,6 +486,23 @@ struct WorkSettings: View {
                 .font(.brand(14))
                 .foregroundStyle(Theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// One Pencil gesture with the three things it can do.
+    private func pencilChoice(_ title: String, now: PencilAction, set: @escaping (PencilAction) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.brand(15, .semibold))
+                .foregroundStyle(Theme.ink)
+            HStack(spacing: 6) {
+                ForEach(PencilAction.allCases, id: \.self) { action in
+                    Button { set(action) } label: { Text(action.label).lineLimit(1).minimumScaleFactor(0.8) }
+                        .buttonStyle(FlatButtonStyle(kind: now == action ? .dark : .plain, fontSize: 14, fill: true))
+                        .accessibilityLabel("\(title): \(action.label)")
+                        .accessibilityAddTraits(now == action ? .isSelected : [])
+                }
+            }
         }
     }
 

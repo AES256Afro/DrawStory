@@ -22,6 +22,15 @@ final class AppSettings {
     private(set) var advanceAfterTake: Bool
     /// Lines over the page that are not part of the drawing.
     private(set) var guides: PageGuides
+    /// What a double tap on the Pencil's side does while drawing, and what a squeeze of an Apple Pencil Pro does.
+    private(set) var pencilDoubleTap: PencilAction
+    private(set) var pencilSqueeze: PencilAction
+    /// Pressing the Pencil harder changes the mark. Off: a paint brush paints as if pressed fully and a line
+    /// brush leaves one even width.
+    private(set) var pencilPressure: Bool
+    /// How much pressing changes a paint brush's mark, 1 as the brushes come, and how firmly this hand presses.
+    private(set) var pencilStrength: Double
+    private(set) var pencilHand: PencilHand
 
     init() {
         let defaults = UserDefaults.standard
@@ -33,6 +42,46 @@ final class AppSettings {
         showHelp = defaults.object(forKey: "settings.showHelp") as? Bool ?? true
         advanceAfterTake = AppSettings.advanceAfterTakeIsOn
         guides = PageGuides(rawValue: defaults.string(forKey: "settings.guides") ?? "") ?? .none
+        pencilDoubleTap = PencilAction(rawValue: defaults.string(forKey: "settings.pencilDoubleTap") ?? "") ?? .undo
+        pencilSqueeze = PencilAction(rawValue: defaults.string(forKey: "settings.pencilSqueeze") ?? "") ?? .eraser
+        pencilPressure = AppSettings.pencilPressureIsOn
+        pencilStrength = AppSettings.kept(defaults.object(forKey: "settings.pencilStrength") as? Double ?? 1)
+        pencilHand = PencilHand(rawValue: defaults.string(forKey: "settings.pencilHand") ?? "") ?? .normal
+    }
+
+    /// On until it is turned off. The editor reads it when a line is finished.
+    static var pencilPressureIsOn: Bool {
+        UserDefaults.standard.object(forKey: "settings.pencilPressure") as? Bool ?? true
+    }
+
+    private static func kept(_ strength: Double) -> Double {
+        guard strength.isFinite else { return 1 }
+        return min(max((strength * 4).rounded() / 4, PencilPressure.strengths.lowerBound), PencilPressure.strengths.upperBound)
+    }
+
+    func setPencilPressure(_ on: Bool) {
+        pencilPressure = on
+        UserDefaults.standard.set(on, forKey: "settings.pencilPressure")
+    }
+
+    func setPencilStrength(_ strength: Double) {
+        pencilStrength = AppSettings.kept(strength)
+        UserDefaults.standard.set(pencilStrength, forKey: "settings.pencilStrength")
+    }
+
+    func setPencilHand(_ hand: PencilHand) {
+        pencilHand = hand
+        UserDefaults.standard.set(hand.rawValue, forKey: "settings.pencilHand")
+    }
+
+    func setPencilDoubleTap(_ action: PencilAction) {
+        pencilDoubleTap = action
+        UserDefaults.standard.set(action.rawValue, forKey: "settings.pencilDoubleTap")
+    }
+
+    func setPencilSqueeze(_ action: PencilAction) {
+        pencilSqueeze = action
+        UserDefaults.standard.set(action.rawValue, forKey: "settings.pencilSqueeze")
     }
 
     static var advanceAfterTakeIsOn: Bool {
@@ -264,6 +313,19 @@ final class LibraryModel {
         }
         loadActionsAndCast()
         return result
+    }
+}
+
+/// What a double tap or a squeeze of the Apple Pencil does while drawing.
+enum PencilAction: String, CaseIterable {
+    case undo, eraser, nothing
+
+    var label: String {
+        switch self {
+        case .undo: return "Undo"
+        case .eraser: return "Eraser"
+        case .nothing: return "Nothing"
+        }
     }
 }
 

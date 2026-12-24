@@ -212,6 +212,8 @@ final class EditorModel: Identifiable {
     private(set) var lineSizes: [ToolKind: CGFloat] = EditorModel.savedNumbers("brush.size.").mapValues { CGFloat($0) }
     private(set) var lineOpacities: [ToolKind: Double] = EditorModel.savedNumbers("brush.opacity.")
     private(set) var paintBrushes: [PaintMedium: PaintBrush] = EditorModel.savedPaintBrushes()
+    /// On a paint layer the eraser gets wider the harder the Pencil presses. On until it is turned off.
+    private(set) var eraserPressure = UserDefaults.standard.object(forKey: "brush.eraser.pressure") as? Bool ?? true
     /// The paper charcoal and pastel catch on, and how much a paint stroke is steadied, 0 to 1. Kept for this iPad.
     private(set) var paper = PaperGrain(rawValue: UserDefaults.standard.string(forKey: "draw.paper") ?? "") ?? .fine
     private(set) var steady = min(max(UserDefaults.standard.double(forKey: "draw.steady"), 0), 1)
@@ -590,8 +592,14 @@ final class EditorModel: Identifiable {
         }
     }
 
+    func setEraserPressure(_ on: Bool) {
+        eraserPressure = on
+        UserDefaults.standard.set(on, forKey: "brush.eraser.pressure")
+    }
+
     /// Puts a brush back to how it comes.
     func resetBrush(_ kind: ToolKind) {
+        if kind == .eraser { setEraserPressure(true) }
         if let medium = kind.medium {
             paintBrushes[medium] = nil
             UserDefaults.standard.removeObject(forKey: "paint.brush." + medium.rawValue)
@@ -606,7 +614,7 @@ final class EditorModel: Identifiable {
     /// True when a brush is not as it comes.
     func brushIsChanged(_ kind: ToolKind) -> Bool {
         if let medium = kind.medium { return paintBrush(medium) != .standard(medium) }
-        return lineSizes[kind] != nil || lineOpacities[kind] != nil
+        return lineSizes[kind] != nil || lineOpacities[kind] != nil || (kind == .eraser && !eraserPressure)
     }
 
     /// Which of the brush's three quick widths is set, if it is one of them.
@@ -714,9 +722,40 @@ final class EditorModel: Identifiable {
         let before = drawing
         drawing = new
         saveSoon()
+        if !ownChange, !restoring, !AppSettings.pencilPressureIsOn {
+            evenNewStrokes(since: before)
+        }
         if mirror, !ownChange, !restoring {
             mirrorNewStrokes(since: before)
         }
+    }
+
+    /// With pressure turned off, a line a brush just drew gets one width from end to end. PencilKit gives an app
+    /// no way to switch the Pencil's pressure off while a line is being drawn, so the line is evened out the
+    /// moment it is finished. It then looks like a line of the Line tool on the same path.
+    private func evenNewStrokes(since before: PKDrawing) {
+        // The marker and the fine line are even as they come, and the marker's flat tip is not round.
+        guard let canvas, canvasToken == drawingToken, let ink = toolKind.ink, ink != .marker, ink != .monoline else { return }
+        let now = drawing.strokes
+        let old = before.strokes
+        // Only strokes added at the end, with everything before them as it was: the eraser splits and removes.
+        guard now.count > old.count, zip(now, old).allSatisfy({ $0.path.creationDate == $1.path.creationDate && $0.path.count == $1.path.count }) else { return }
+        let width = EditorModel.clamp(size(of: toolKind), to: ink.validWidthRange)
+        let evened: [PKStroke] = now[old.count...].map { stroke in
+            let points = stroke.path.map { point in
+                PKStrokePoint(location: point.location, timeOffset: point.timeOffset, size: CGSize(width: width, height: width), opacity: 1, force: 1,
+                              azimuth: point.azimuth, altitude: point.altitude, secondaryScale: point.secondaryScale)
+            }
+            return PKStroke(ink: stroke.ink, path: PKStrokePath(controlPoints: points, creationDate: stroke.path.creationDate), transform: stroke.transform, mask: stroke.mask, randomSeed: stroke.randomSeed)
+        }
+        let all = PKDrawing(strokes: Array(now[..<old.count]) + evened)
+        // Part of the stroke's own step: `restoring` keeps this change out of the steps.
+        restoring = true
+        ownChange = true
+        canvas.drawing = all
+        drawing = all
+        ownChange = false
+        restoring = false
     }
 
     /// With the mirror on, every stroke a line brush just added is added again turned over on the other half of
@@ -821,6 +860,7 @@ final class EditorModel: Identifiable {
             if toolKind == .eraser {
                 var eraser = PaintBrush.standard(.eraser)
                 eraser.size = Double(size(of: .eraser))
+                eraser.pressureSize = eraserPressure
                 brush = eraser
             } else if let medium = toolKind.medium {
                 brush = paintBrush(medium)
@@ -2882,9 +2922,18 @@ final class EditorModel: Identifiable {
         }
     }
 
-    /// Switches between the eraser and the brush used before it, for a double tap on the Pencil.
+    /// Switches between the eraser and the brush used before it, for a squeeze or a double tap of the Pencil.
     func toggleEraser() {
         choose(toolKind != .eraser ? .eraser : (openLayerIsPaint ? lastPaint : lastBrush))
+    }
+
+    /// Does what a double tap or a squeeze of the Pencil is set to do.
+    func pencil(_ action: PencilAction) {
+        switch action {
+        case .undo: undo()
+        case .eraser: toggleEraser()
+        case .nothing: break
+        }
     }
 
     /// Sets how much of its volume the music keeps while a voice plays.

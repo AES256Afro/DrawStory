@@ -5,7 +5,7 @@
 - **Your projects and exported videos:** Files app, On My iPad, DrawStory. Videos, GIFs, pictures and subtitle files are in `Exports`, unless you chose another folder under Export, Options next to Files.
 - **Watching the whole story:** the "Play and mix" tab. "Play" plays in place from the playhead; drag on the Time ruler to move it. "Play full screen" there, and "Play all" in Quick, make the whole video first and play that.
 - **Deleted panels, frames and voices:** in the project, Quick, Draw or Storyboard, then "Stamps and history" or "Trash". They stay for 30 days.
-- **Settings (drawing hand, Pencil only, count-in, noise reduction):** on the Start screen, and behind the Settings button at the top right of a project.
+- **Settings (drawing hand, Pencil only, the Pencil's double tap, squeeze and pressure, count-in, noise reduction):** on the Start screen, and behind the Settings button at the top right of a project.
 - **Earlier versions of a drawing:** Draw, "Stamps and history", "Earlier versions of this frame".
 
 ## Common questions
@@ -31,6 +31,18 @@
 **I want a color that is not one of the six.** Press "More colors" in the row of colors. The iPad's color picker opens; its eyedropper (top left) takes a color from anywhere on the screen, and Opacity makes an ink see-through. Close the picker by tapping outside it. The color it closed on stays in the row for this project, up to 8 of them. Press and hold one to take it out.
 
 **I want to see the frames around the one I am drawing.** In Draw, under "Frames before, shown faintly", choose 1, 2 or 3, and press "Show the frame after too" for the next one. Frames before are orange-red and the frame after is blue. None turns them off.
+
+**I want to erase without reaching for the Eraser button.** Squeeze an Apple Pencil Pro while drawing: it switches to the eraser, and the same squeeze again goes back to the brush you had. A Pencil of the 2nd generation has no squeeze. For it, open Settings on the Start screen and set "A double tap on its side" to Eraser under "Apple Pencil".
+
+**The double tap on my Pencil used to switch to the eraser and now it undoes.** That changed in 0.16.0, when the squeeze took over the eraser. To get the old way back, open Settings on the Start screen and set "A double tap on its side" to Eraser under "Apple Pencil".
+
+**A squeeze or a double tap of the Pencil does nothing.** Check three things. The gesture works on the drawing in Quick and Draw only. In the app's Settings, under "Apple Pencil", it must not be set to Nothing. And the iPad can turn it off for every app: open the iPad's Settings, then Apple Pencil, then Double Tap or Squeeze, and pick anything but Off ([Apple's page on these settings](https://support.apple.com/guide/ipad/draw-with-apple-pencil-ipadc55b6c7a/ipados)). A squeeze needs an Apple Pencil Pro, a double tap an Apple Pencil Pro or the 2nd generation.
+
+**I want lines of one width, however hard I press.** Open Settings on the Start screen and untick "Pressing harder changes the mark" under "Pencil pressure". A paint brush then paints as if pressed fully. A line brush leaves the width it is set to; the iPad draws that line itself, so it is evened out when the Pencil lifts.
+
+**Pressing harder changes too little, or too much.** Under "Pencil pressure" in Settings, "How much pressing changes it" goes from 25 % to 200 %. If you have to press too hard to get a full mark, set "How hard you press" to Light; if a normal touch already gives a full mark, set it to Firm. Both are for the paint brushes and the eraser on a paint layer.
+
+**I want the eraser to keep one width.** Choose the Eraser, press "Brush settings" and untick "Pressing harder makes it wider". On a line layer the eraser has one width anyway.
 
 **Undo does not go back any further.** Undo keeps the last 60 steps of the frame and layer that are open and starts again when another frame, layer or panel is opened. For older states of a frame open "Stamps and history": the frame's last 10 versions are there.
 

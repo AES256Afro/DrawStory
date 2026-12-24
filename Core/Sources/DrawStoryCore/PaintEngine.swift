@@ -83,7 +83,7 @@ public struct PaintBrush: Equatable, Codable, Sendable {
         case .paint: return PaintBrush(medium: medium, size: 30, opacity: 1, flow: 0.9, spread: 0, grain: 0.15, pressureSize: true, pressureOpacity: false)
         case .airbrush: return PaintBrush(medium: medium, size: 90, opacity: 0.8, flow: 0.12, spread: 0.25, grain: 0, pressureSize: false, pressureOpacity: true)
         case .smudge: return PaintBrush(medium: medium, size: 50, opacity: 0.8, flow: 0.7, spread: 0, grain: 0, pressureSize: false, pressureOpacity: true)
-        case .eraser: return PaintBrush(medium: medium, size: 40, opacity: 1, flow: 1, spread: 0, grain: 0, pressureSize: false, pressureOpacity: false)
+        case .eraser: return PaintBrush(medium: medium, size: 40, opacity: 1, flow: 1, spread: 0, grain: 0, pressureSize: true, pressureOpacity: false)
         }
     }
 }
@@ -666,5 +666,49 @@ public final class PaintStroke {
             let back = share(halfOver: 1.5)
             load = (load.red + (color.red - load.red) * back, load.green + (color.green - load.green) * back, load.blue + (color.blue - load.blue) * back, 1)
         }
+    }
+}
+
+/// How firmly a hand presses an Apple Pencil: how much of the Pencil's range counts as pressing fully.
+public enum PencilHand: String, CaseIterable, Codable, Sendable {
+    case light, normal, firm
+
+    public var label: String {
+        switch self {
+        case .light: return "Light"
+        case .normal: return "Normal"
+        case .firm: return "Firm"
+        }
+    }
+
+    /// The share of the force a Pencil can report at which a paint brush is pressed fully. A hand writes at well
+    /// under half of the range, so for most hands that much is the whole of it.
+    public var fullAt: Double {
+        switch self {
+        case .light: return 0.3
+        case .normal: return 1 / 2.2
+        case .firm: return 0.7
+        }
+    }
+}
+
+public enum PencilPressure {
+    /// The lightest a touching Pencil counts as, so that a brush always leaves some mark.
+    public static let least = 0.05
+
+    /// How much pressing can be set to change the mark: a quarter of the usual to twice the usual.
+    public static let strengths: ClosedRange<Double> = 0.25...2
+
+    /// What a paint brush takes as the pressure of a Pencil that reports `share` of the force it can report:
+    /// from `least` to 1. With `on` false every touch presses fully, as a finger's does.
+    ///
+    /// `strength` bends the way from a light touch to a full one. At 1 it is straight. Above 1 a light touch
+    /// counts for less, so the same hand gets thinner and fainter marks out of it; under 1 it counts for more, so
+    /// the marks differ less. A full press is a full press at every strength.
+    public static func force(share: Double, hand: PencilHand = .normal, strength: Double = 1, on: Bool = true) -> Double {
+        guard on, share.isFinite else { return 1 }
+        let pressed = min(max(share / hand.fullAt, least), 1)
+        let bend = strength.isFinite ? min(max(strength, strengths.lowerBound), strengths.upperBound) : 1
+        return max(least, pow(pressed, bend))
     }
 }

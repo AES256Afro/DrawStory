@@ -202,6 +202,19 @@ struct BrushSettings: View {
                 .font(.brand(17, .semibold))
                 .foregroundStyle(Theme.ink)
             sizeGauge(kind)
+            if kind == .eraser {
+                CheckBox(isOn: editor.eraserPressure, label: "Pressing harder makes it wider") { editor.setEraserPressure(!editor.eraserPressure) }
+                Text("On a paint layer. On a line layer the eraser is the iPad's own and keeps one width.")
+                    .font(.brand(14))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !AppSettings.pencilPressureIsOn, kind == .eraser || kind.medium != nil {
+                Text("Pressure is turned off in Settings, under Pencil pressure. Pressing does nothing until it is on again.")
+                    .font(.brand(14))
+                    .foregroundStyle(Theme.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if kind != .eraser {
                 let opacity = editor.opacity(of: kind)
                 StepGauge(title: "Opacity", value: percent(opacity), share: opacity, fontSize: fontSize, canLess: opacity > 0.101, canMore: opacity < 0.999,
@@ -451,6 +464,9 @@ struct CanvasArea: View {
                     logicalSize: editor.canvasSize,
                     pencilOnly: settings.pencilOnly,
                     tapToUndo: settings.tapToUndo,
+                    pressure: settings.pencilPressure,
+                    strength: settings.pencilStrength,
+                    hand: settings.pencilHand,
                     onChange: { token, drawing in editor.drawingChanged(drawing, token: token) },
                     onCanvas: { canvas, token in editor.canvasShows(canvas, token: token) },
                     ownTool: editor.usesOwnTool,
@@ -463,7 +479,8 @@ struct CanvasArea: View {
                     canRedo: editor.canRedo,
                     onUndo: { editor.undo() },
                     onRedo: { editor.redo() },
-                    onPencilTap: { editor.toggleEraser() },
+                    onPencilTap: { editor.pencil(settings.pencilDoubleTap) },
+                    onPencilSqueeze: { editor.pencil(settings.pencilSqueeze) },
                     fitRequest: fitRequest,
                     onView: { zoom, pan in
                         // The canvas reports on every step of a pinch. Only a real change redraws the layers.

@@ -13,6 +13,10 @@ struct CanvasView: UIViewRepresentable {
     var logicalSize: CGSize
     var pencilOnly = false
     var tapToUndo = true
+    /// What the Pencil's pressure does to a paint brush: whether it counts, how much, and for how firm a hand.
+    var pressure = true
+    var strength = 1.0
+    var hand = PencilHand.normal
     /// Called with the token of the drawing the canvas was showing when the change happened.
     var onChange: (UUID, PKDrawing) -> Void
     /// Called each time the canvas has been given a drawing, with that drawing's token.
@@ -34,8 +38,10 @@ struct CanvasView: UIViewRepresentable {
     var canRedo = false
     var onUndo: () -> Void = {}
     var onRedo: () -> Void = {}
-    /// Called for a double tap on the Pencil's side, when the iPad's settings give it something to do.
+    /// Called for a double tap on the Pencil's side and for a squeeze of an Apple Pencil Pro, unless the iPad's
+    /// Pencil settings turn that gesture off.
     var onPencilTap: () -> Void = {}
+    var onPencilSqueeze: () -> Void = {}
     /// Counts up each time the page should go back to fitting the view.
     var fitRequest = 0
     /// Called when the zoom or the place changes: how many times larger than fitted, and how far the page's
@@ -48,6 +54,7 @@ struct CanvasView: UIViewRepresentable {
 
     private func passUndo(to container: CanvasContainer) {
         container.onPencilTap = onPencilTap
+        container.onPencilSqueeze = onPencilSqueeze
         let steps = container.canvas.steps
         steps.has = (canUndo, canRedo)
         steps.onUndo = onUndo
@@ -59,7 +66,7 @@ struct CanvasView: UIViewRepresentable {
         container.canvas.delegate = context.coordinator
         container.canvas.drawing = drawing
         container.canvas.tool = tool
-        container.apply(pencilOnly: pencilOnly, tapToUndo: tapToUndo, ownTool: ownTool)
+        container.apply(pencilOnly: pencilOnly, tapToUndo: tapToUndo, ownTool: ownTool, pressure: pressure, strength: strength, hand: hand)
         container.onToolDrag = onToolDrag
         container.onToolTap = onToolTap
         container.onPaint = onPaint
@@ -88,7 +95,7 @@ struct CanvasView: UIViewRepresentable {
             onCanvas(container.canvas, token)
         }
         container.canvas.tool = tool
-        container.apply(pencilOnly: pencilOnly, tapToUndo: tapToUndo, ownTool: ownTool)
+        container.apply(pencilOnly: pencilOnly, tapToUndo: tapToUndo, ownTool: ownTool, pressure: pressure, strength: strength, hand: hand)
         container.onToolDrag = onToolDrag
         container.onToolTap = onToolTap
         container.onPaint = onPaint
@@ -200,6 +207,7 @@ final class CanvasContainer: UIView {
     }
 
     var onPencilTap: () -> Void = {}
+    var onPencilSqueeze: () -> Void = {}
 
     private let undoTap = UITapGestureRecognizer()
     private let redoTap = UITapGestureRecognizer()
@@ -214,7 +222,10 @@ final class CanvasContainer: UIView {
 
     /// The settings from the Start screen (who may draw, and whether taps undo) and whether one of the app's own
     /// tools is chosen.
-    func apply(pencilOnly: Bool, tapToUndo: Bool, ownTool: Bool = false) {
+    func apply(pencilOnly: Bool, tapToUndo: Bool, ownTool: Bool = false, pressure: Bool = true, strength: Double = 1, hand: PencilHand = .normal) {
+        toolTouch.usesPressure = pressure
+        toolTouch.strength = strength
+        toolTouch.hand = hand
         canvas.drawingPolicy = pencilOnly ? .pencilOnly : .anyInput
         undoTap.isEnabled = tapToUndo
         redoTap.isEnabled = tapToUndo
@@ -320,6 +331,9 @@ final class ToolTouchRecognizer: UIGestureRecognizer {
     /// dot, and nothing waits to see whether the touch turns into a drag.
     var paints = false
     var pencilOnly = false
+    var usesPressure = true
+    var strength = 1.0
+    var hand = PencilHand.normal
 
     private weak var tracked: UITouch?
     private var down = CGPoint.zero
@@ -330,12 +344,13 @@ final class ToolTouchRecognizer: UIGestureRecognizer {
     private func reading(_ touch: UITouch) -> Reading {
         let place = touch.location(in: view)
         guard touch.type == .pencil else { return Reading(place: place, force: 1, tilt: 0) }
-        // A hand writes at well under half of the Pencil's range, so that much already counts as pressing fully.
-        let force = touch.maximumPossibleForce > 0 ? Double(touch.force / touch.maximumPossibleForce) * 2.2 : 1
+        let force = touch.maximumPossibleForce > 0
+            ? PencilPressure.force(share: Double(touch.force / touch.maximumPossibleForce), hand: hand, strength: strength, on: usesPressure)
+            : 1
         // A quarter turn is upright. A hand holds the Pencil short of that, so the lean only counts once it is
         // laid down further than writing lays it.
         let tilt = (0.9 - Double(touch.altitudeAngle)) / 0.6
-        return Reading(place: place, force: min(max(force, 0.05), 1), tilt: min(max(tilt, 0), 1))
+        return Reading(place: place, force: force, tilt: min(max(tilt, 0), 1))
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -502,10 +517,17 @@ final class StepsUndoManager: UndoManager {
 }
 
 extension CanvasContainer: UIPencilInteractionDelegate {
-    /// A double tap on the Pencil switches between the eraser and the brush used before it, unless the iPad's
-    /// Pencil settings turn the double tap off.
+    /// A double tap on the Pencil's side. What it does is the app's own setting. The iPad's Pencil settings name
+    /// actions this app does not have (a color palette, a shortcut), so of those only "Off" is followed.
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
         guard UIPencilInteraction.preferredTapAction != .ignore else { return }
         onPencilTap()
+    }
+
+    /// A squeeze of an Apple Pencil Pro. It is reported from the moment the fingers press until they let go, and
+    /// acted on once, when they let go.
+    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+        guard squeeze.phase == .ended, UIPencilInteraction.preferredSqueezeAction != .ignore else { return }
+        onPencilSqueeze()
     }
 }

@@ -4,7 +4,7 @@ iPad app for making short drawn stories: draw a panel, record a voice for it, go
 
 A story here is a run of shots, as in a comic. Each panel is its own picture: a wide scene, a close-up of a face, two people talking, a screen with nothing but words. Nothing has to move and nothing needs a speech bubble. A panel can be a drawing, a picture with a drawing on top, or a few frames that change. The video can be the picture alone, or a square or tall short with the picture in the middle, a headline above it and the spoken line under it one word at a time.
 
-Version 0.15.1 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
+Version 0.16.0 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
 
 ## Two samples
 
@@ -16,11 +16,11 @@ Start has two sample stories under "Or open a sample and take it apart". Each is
 
 ## Screenshots
 
-Taken in the iPad Pro 11-inch simulator with a four-panel sample project, "Kite day". Every picture of a screen is from 0.13.0, except the two that show Start (the Start screen and sync): those are from 0.14.1, in which "New project" has its Empty project card and its six layouts. The three frames of a slide are from a video 0.15.0 wrote. The pictures of the slide's controls, the fade and the zoom are from 0.15.1, with the pan moves under their new names. The sample's voices and sounds are recordings of a silent room. The pictures of the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The top bar reads "saved" with the time once a project has been changed in a visit, so some pictures have it and some do not; that time is the Mac's clock, not the 9:41 of the status bar. Four pictures further down are files the app wrote, not screens, and are the ones 0.8.0 wrote: the two square video frames (the short and the text screen), the storyboard sheet and the sample's GIF.
+Taken in the iPad Pro 11-inch simulator with a four-panel sample project, "Kite day". Every picture of a screen is from 0.13.0, except the two that show Start (the Start screen and sync): those are from 0.14.1, in which "New project" has its Empty project card and its six layouts. The three frames of a slide are from a video 0.15.0 wrote. The pictures of the slide's controls, the fade and the zoom are from 0.15.1, with the pan moves under their new names. The Start screen is from 0.16.0. The store picture of Start (`docs/store/1-start.png`) is older: its "Four panels" card lacks "a slide between" and its settings have no Apple Pencil section. The sample's voices and sounds are recordings of a silent room. The pictures of the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The top bar reads "saved" with the time once a project has been changed in a visit, so some pictures have it and some do not; that time is the Mac's clock, not the 9:41 of the status bar. Four pictures further down are files the app wrote, not screens, and are the ones 0.8.0 wrote: the two square video frames (the short and the text screen), the storyboard sheet and the sample's GIF.
 
 | | |
 |---|---|
-| ![Start screen with New project at the top: a large Empty project card, six layouts under the label Or lay out the first panels (Four shots, Four panels, Frames, Tall page, Dark pages, Camera frames), the two sample stories at the bottom edge, and the settings](docs/screenshots/start.png)<br>Start: an empty project or a layout of first panels, samples, projects, settings, backups | ![Quick screen with a line of help under the tabs, four rows of tools (the line brushes, the paint brushes, the tools with Fill and Full screen, the colors with More colors and Brush settings), a drawing, the panel strip and the Record voice button](docs/screenshots/quick.png)<br>Quick: draw a panel with seven line brushes and six paint brushes, record its voice, next panel |
+| ![Start screen with New project at the top: a large Empty project card, six layouts under the label Or lay out the first panels (Four shots, Four panels, Frames, Tall page, Dark pages, Camera frames), the two sample stories at the bottom edge, and the settings with the Apple Pencil section showing Undo for a double tap and Eraser for a squeeze](docs/screenshots/start.png)<br>Start: an empty project or a layout of first panels, samples, projects, settings, backups | ![Quick screen with a line of help under the tabs, four rows of tools (the line brushes, the paint brushes, the tools with Fill and Full screen, the colors with More colors and Brush settings), a drawing, the panel strip and the Record voice button](docs/screenshots/quick.png)<br>Quick: draw a panel with seven line brushes and six paint brushes, record its voice, next panel |
 | ![Storyboard screen with four panel cards showing a narration box, a thought bubble, a shout and a speech bubble](docs/screenshots/storyboard.png)<br>Storyboard: scenes, panel text, a voice per panel, drag to reorder, a background per scene | ![Draw screen on the second of three frames, with the frame strip, Make it draw itself, the choice of how many frames before show faintly, and the buttons to add a line layer or a paint layer](docs/screenshots/draw.png)<br>Draw: several frames in one panel, the frames before and after shown faintly, line and paint layers on a frame, and which frames loop |
 | ![Play and mix screen with a time ruler and tracks for panels, voices, sounds and music, and in the side column the voice's sound, bass, treble, distance and room](docs/screenshots/mix.png)<br>Play and mix: voices, sounds, music, pan, zoom and close-up | ![Staging screen with a tilted shout bubble picked, a dashed frame around the part the panel's zoom ends on, the buttons for six kinds of words, Line in a bubble and four words that jump out, the buttons to paste or pick a picture, and the controls for a bubble's kind, colors and tilt](docs/screenshots/staging.png)<br>Staging: pictures and stamps as movable pieces, and bubbles in six kinds with colors, tilt and a choice of typefaces |
 | ![Library screen with two stamps, the Actions and Cast sections, earlier versions of a frame and the trash](docs/screenshots/library.png)<br>Library: stamps, actions, characters, sounds, earlier versions of a frame, the trash | ![Export screen with the destinations, the five shapes of the video with Square with bands chosen, a headline, and on the right the folder for exported files and the saved video's size](docs/screenshots/export.png)<br>Export: Files, YouTube, Discord, Bluesky, the video's shape, a headline, captions, GIF, picture, subtitles, storyboard sheet |
@@ -68,6 +68,30 @@ The storyboard sheet of the sample project, as the app wrote it (a PDF; this is 
 The sample project as the app's own GIF export wrote it (480 pixels wide, no sound):
 
 ![The sample project as an animated GIF: a kid flies a kite on a hill, the wind picks up, the kite carries the kid away, with a yellow narration box, a thought bubble, a tilted shout and a speech bubble](docs/screenshots/kite-day.gif)
+
+## New in 0.16.0
+
+The Apple Pencil's own gestures and its pressure, while drawing in Quick and Draw.
+
+Gestures:
+
+- A squeeze of an Apple Pencil Pro switches to the eraser. The same squeeze again goes back to the brush used before it.
+- A double tap on the Pencil's side undoes the last step. It switched to the eraser up to 0.15.1.
+- Settings has a section "Apple Pencil" with both gestures. Each can be set to Undo, Eraser or Nothing, so a Pencil of the 2nd generation, which has no squeeze, can keep the eraser on its double tap.
+- The iPad's own settings can turn either gesture off for every app (Settings, Apple Pencil, then Double Tap or Squeeze). The app follows that. The other choices there, such as the color palette, are things this app does not have, so the app uses its own setting. The section links to [Apple's page on these settings](https://support.apple.com/guide/ipad/draw-with-apple-pencil-ipadc55b6c7a/ipados).
+
+Pressure. The paint brushes have followed the Pencil's pressure since 0.13.0. New is that it can be turned off, turned up or down, and that the eraser follows it. Settings has a section "Pencil pressure":
+
+- "Pressing harder changes the mark" is on as the app comes. Off, a paint brush and the eraser work as if pressed fully, and a line brush (pen, pencil, crayon, watercolor, fountain pen) leaves one even width, the width the brush is set to. The iPad draws those lines itself and gives an app no switch for their pressure, so the line is evened out the moment the Pencil lifts.
+- "How much pressing changes it" goes from 25 % to 200 % in steps of 25, with 100 % as the brushes come. More makes a light touch thinner and fainter; less makes the marks differ less. A full press is the same at every setting.
+- "How hard you press" is Light, Normal or Firm: a light hand presses fully at three tenths of the Pencil's range, a normal one at a little under half, a firm one at seven tenths.
+- These two are for the paint brushes and for the eraser on a paint layer. The line brushes follow pressure the iPad's way and can only be on or off.
+- The eraser gets wider the harder it is pressed, on a paint layer. Its own switch, "Pressing harder makes it wider", is under "Brush settings" with the eraser chosen, and is on as the app comes. On a line layer the eraser is the iPad's own and keeps one width.
+- Each paint brush keeps its own two check boxes under "Brush settings" for what pressing changes: wider, more solid, both or neither.
+
+Checked: the simulator, device and Mac Catalyst builds succeed. 370 Core tests pass, 2 of them new: the pressure rule for every hand and strength, and the eraser's width. In the iPad Pro 11-inch simulator both sections show, a choice is kept after the app is closed, and a pen line drawn with pressure off was read back from its file with one width at every point, next to one drawn with pressure on whose width went from 3.5 to 7.1. The Start picture above is retaken with the Apple Pencil section in it.
+
+Not checked: a squeeze, a double tap and real pressure. The simulator has no Pencil, so all three need a hand check on an iPad with an Apple Pencil Pro.
 
 ## New in 0.15.1
 
@@ -166,7 +190,7 @@ Start and everyday use.
 - Guides over the page (Settings): thirds, or the parts a phone app covers on a short. They are never in a picture or a video.
 - "After a take in Quick, go to the next panel" (Settings) records a story in one run.
 - "Show in Files" on the export notice opens the export's folder.
-- With a keyboard: Command Z and Shift Command Z undo and redo the drawing, Command [ and Command ] go to the panel before and after. A double tap on the Pencil switches between the eraser and the brush used before it, unless the iPad's Pencil settings turn the double tap off.
+- With a keyboard: Command Z and Shift Command Z undo and redo the drawing, Command [ and Command ] go to the panel before and after. A double tap on the Pencil switches between the eraser and the brush used before it, unless the iPad's Pencil settings turn the double tap off. (Since 0.16.0 the double tap undoes and a squeeze switches to the eraser; see [New in 0.16.0](#new-in-0160).)
 
 Not checked or not built in 0.13.0:
 
@@ -174,13 +198,13 @@ Not checked or not built in 0.13.0:
 - Paint cannot be used on a scene's background.
 - Not built: captions timed to each spoken word, several panels picked at once in Storyboard, a dark look for the controls, "Export again as last time". The iPad has no motor for a tap you can feel, so a recording's start and stop have none.
 
-## What 0.15.1 does
+## What 0.16.0 does
 
 Start:
 
 - "New project": Empty project (one wide panel), then six layouts. Four shots and Four panels make four panels (Four panels with a slide from each to the next), Frames one panel for frames, Tall page five panels of 3 seconds at 1080 x 1920, Dark pages three black pages of 3 seconds, Camera frames one panel at 8 steps a second. A layout sets the shape, the number of panels, the timing and a line on each panel that says what the picture is; all of it can be changed afterwards, and "Add scene" in Storyboard adds any layout but the tall page to a project as a new scene.
 - Two sample stories, each made as a new project when it is opened.
-- Settings for every project on the iPad: drawing hand (left-handed puts the controls on the left of Quick, Draw, "Play and mix" and Staging), two-finger tap to undo and three-finger tap to redo, "Only the Apple Pencil draws", a count of 3, 2, 1 before a voice recording, and noise reduction for voices.
+- Settings for every project on the iPad: drawing hand (left-handed puts the controls on the left of Quick, Draw, "Play and mix" and Staging), two-finger tap to undo and three-finger tap to redo, "Only the Apple Pencil draws", what a double tap and a squeeze of the Pencil do (Undo, Eraser or Nothing each), the Pencil's pressure (on or off, how much it changes the mark, and a light, normal or firm hand), a count of 3, 2, 1 before a voice recording, and noise reduction for voices.
 - The same settings open from the Settings button in a project's top bar, so the drawing hand or the noise setting can be changed without leaving the project.
 - Type and buttons: notes are 14 points, labels and buttons 15 to 16, and every button is at least 44 points high. Type follows the iPad's text size setting up to 1.2 times its set size; past that the fixed columns would break. A button label a few points too wide gets a little smaller before it is cut off.
 - Sync: pick one folder in the Files app and the app keeps the projects and the library on the iPad and in that folder the same. See [Sync](#sync).
@@ -405,7 +429,7 @@ Exports/<title> <date> <time>.mp4                 also .gif, .png and .srt
 
 A panel's first frame has the panel's own id.
 
-A project file written by an older version opens in 0.15.1. Once saved by 0.15.0 or later, the file is format 12. Versions 0.13.0 to 0.14.1 wrote format 11 and do not know a panel's slide. Version 0.12.0 wrote format 10 and does not know paint layers, actions, characters, speakers, words that jump out, timed moves or a voice's bass, treble and distance. Version 0.11.0 wrote format 9 and does not know a voice's sound or its room settings. Version 0.10.0 wrote format 8 and does not know the colors picked for a project. Version 0.9.0 wrote format 7 and does not know a voice's volume or a dissolve. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
+A project file written by an older version opens in 0.16.0. Once saved by 0.15.0 or later, the file is format 12. Versions 0.13.0 to 0.14.1 wrote format 11 and do not know a panel's slide. Version 0.12.0 wrote format 10 and does not know paint layers, actions, characters, speakers, words that jump out, timed moves or a voice's bass, treble and distance. Version 0.11.0 wrote format 9 and does not know a voice's sound or its room settings. Version 0.10.0 wrote format 8 and does not know the colors picked for a project. Version 0.9.0 wrote format 7 and does not know a voice's volume or a dissolve. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
 
 ## Build and test
 

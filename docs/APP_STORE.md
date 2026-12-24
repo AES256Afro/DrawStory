@@ -33,6 +33,7 @@ Draw a panel with your finger or an Apple Pencil. Press Record and say its line.
 
 DRAW
 - Seven brushes: pen, pencil, marker, crayon, watercolor, fountain pen, fine line
+- Apple Pencil: squeeze for the eraser, double tap to undo, pressure you can turn up, down or off
 - Draw with the page on the whole screen, and zoom in up to 1,000 percent
 - Straight lines, boxes and ovals in any brush
 - Any color from the color picker, kept with the project
@@ -99,7 +100,7 @@ storyboard,comic,animation,stop motion,cartoon,voice,flipbook,drawing,panels,spe
 ## What's new (for an update)
 
 ```
-A slide from one panel to the next, like going across a comic page: from the right, below, the left or above. New project now starts from an empty page or a layout of first panels. Paint brushes: charcoal, soft pastel, oil, paint, airbrush and smudge, each with its own settings, plus fill, mirror and a full-screen page. Characters you save once, with mouths that move and eyes that blink. Lines with speakers, bubbles that point at them, and shots that close in on them. Actions: a few frames kept and played on any panel. Words that jump out. Bass, treble and distance for a voice. Two sample stories to open and take apart.
+Squeeze an Apple Pencil Pro for the eraser and double tap to undo. Pencil pressure can be turned up, down or off, and the eraser follows it. A slide from one panel to the next, like going across a comic page: from the right, below, the left or above. New project now starts from an empty page or a layout of first panels. Paint brushes: charcoal, soft pastel, oil, paint, airbrush and smudge, each with its own settings, plus fill, mirror and a full-screen page. Characters you save once, with mouths that move and eyes that blink. Lines with speakers, bubbles that point at them, and shots that close in on them. Actions: a few frames kept and played on any panel. Words that jump out. Bass, treble and distance for a voice. Two sample stories to open and take apart.
 ```
 
 ## Other fields
