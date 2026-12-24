@@ -1,6 +1,6 @@
 # App Store page: draft
 
-Text for the fields App Store Connect asks for. It is a draft from what the app does in version 0.8.0. Change anything; the name in particular is still the working name.
+Text for the fields App Store Connect asks for. It is a draft from what the app does in version 0.8.0. Change anything. The name is the one the App Store Connect record has had since 2026-12-24: Apple refused "DrawStory", "PenStory" and "Draw Story" as already used. The name under the icon stays "DrawStory".
 
 Limits are Apple's, from [App and compliance information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-and-compliance-information) and [Platform version information](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information), read on 2026-12-22.
 
@@ -9,7 +9,7 @@ Before this text goes live: sync with a folder in iCloud Drive has only run agai
 ## Name (30 characters at most)
 
 ```
-DrawStory
+Draw Story Studio
 ```
 
 ## Subtitle (30 characters at most)
