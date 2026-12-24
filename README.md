@@ -16,7 +16,7 @@ Start has two sample stories under "Or open a sample and take it apart". Each is
 
 ## Screenshots
 
-Taken in the iPad Pro 11-inch simulator with a four-panel sample project, "Kite day". Every picture of a screen is from 0.13.0, except the two that show Start (the Start screen and sync): those are from 0.14.1, in which "New project" has its Empty project card and its six layouts. The three frames of a slide are from a video 0.15.0 wrote. The pictures of the slide's controls, the fade and the zoom are from 0.15.1, with the pan moves under their new names. The Start screen is from 0.16.0. Quick, Draw and the two pictures under "New in 0.17.0" are from 0.17.0, with the tools in the column beside the page. The pictures of the brushes, the layers, Select and paint are older and show the tools in rows above the page, where they were up to 0.16.0. The store pictures in `docs/store` are older too: Start lacks "a slide between" and the Apple Pencil section, and Quick and Draw have the tool rows. The sample's voices and sounds are recordings of a silent room. The pictures of the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The top bar reads "saved" with the time once a project has been changed in a visit, so some pictures have it and some do not; that time is the Mac's clock, not the 9:41 of the status bar. Four pictures further down are files the app wrote, not screens, and are the ones 0.8.0 wrote: the two square video frames (the short and the text screen), the storyboard sheet and the sample's GIF.
+Taken in the iPad Pro 11-inch simulator with a four-panel sample project, "Kite day". Every picture of a screen is from 0.13.0, except the two that show Start (the Start screen and sync): those are from 0.14.1, in which "New project" has its Empty project card and its six layouts. The three frames of a slide are from a video 0.15.0 wrote. The pictures of the slide's controls, the fade and the zoom are from 0.15.1, with the pan moves under their new names. The Start screen is from 0.16.0. Quick, Draw, the pictures of the brushes, the layers, Select and paint, and the two pictures under "New in 0.17.0" are from 0.17.0, with the tools in the column beside the page. Of the seven store pictures in `docs/store` (iPad Pro 13-inch simulator), Start, Quick and Draw are from 0.17.0 too; Storyboard, Play and mix, Staging and Export are from 0.13.0. The sample's voices and sounds are recordings of a silent room. The pictures of the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The top bar reads "saved" with the time once a project has been changed in a visit, so some pictures have it and some do not; that time is the Mac's clock, not the 9:41 of the status bar. Four pictures further down are files the app wrote, not screens, and are the ones 0.8.0 wrote: the two square video frames (the short and the text screen), the storyboard sheet and the sample's GIF.
 
 | | |
 |---|---|
@@ -49,17 +49,17 @@ A wide panel and a copy of it set to "Close-up": panel 1.4 is the same drawing, 
 
 ![Play and mix screen: the panel's picture with a solid frame around the whole of it marked Start and a dashed frame around the kid marked End, the buttons Closer, Wider, Left, Right, Up and Down, and under them when the move starts and ends](docs/screenshots/zoom.png)
 
-Select in Draw: the kite is picked and has been moved, with a square on each corner to resize it and a round handle to turn it. The frame before and the frame after show faintly where the kite was. Three colors picked for this project stand after the six standard inks.
+Select in Draw: the kite is picked and has been moved, with a square on each corner to resize it and a round handle to turn it. The frame before and the frame after show faintly where the kite was. Three colors picked for this project stand in a row under the six standard inks.
 
-![Draw screen with the Select tool chosen: a red kite inside a dashed box with four square corner handles and a round handle below it, a faint kite beside it where the other frames have it, a bar reading 1 line picked with the buttons Flip, Copy, Delete and Let go, and in the side column the choices None, 1, 2, 3 for frames before and Hide the frame after](docs/screenshots/select.png)
+![Draw screen with the Select tool chosen: a red kite inside a dashed box with four square corner handles and a round handle below it, a faint kite beside it where the other frames have it, a bar reading 1 line picked with the buttons Flip, Copy, Delete and Let go, and in the column on the right the brush menu reading Pen, the three widths, the tools with Select chosen, Undo and Redo, the six inks with three more colors under them, and the frame's controls](docs/screenshots/select.png)
 
-The seven line brushes, one stroke each at the thick size, from the top: pen, pencil, marker, crayon, watercolor, fountain pen, fine line. The paint brushes are in the picture under "New in 0.13.0".
+The seven line brushes, one stroke each at the thick size, from the top: pen, pencil, marker, crayon, watercolor, fountain pen, fine line. Strokes of three paint brushes are in the picture under "New in 0.13.0".
 
-![Quick screen with seven strokes, one drawn with each line brush, under the four rows of tools](docs/screenshots/brushes.png)
+![Quick screen with seven strokes on the page, one drawn with each line brush, and in the column on the right the brush menu reading Fine line with the thick width chosen under it](docs/screenshots/brushes.png)
 
-A frame with two layers: rough pencil lines on the lower one, clean lines from Box, Line and the pen on the one above.
+A frame with two layers: rough pencil lines on the lower one, clean lines from Box, Line and the pen on the one above. The column is scrolled down to the layer list, which is under the tools and the frame's controls.
 
-![Draw screen with a house drawn twice, rough blue pencil lines under clean black lines, and the list of the frame's two line layers with the upper one open](docs/screenshots/layers.png)
+![Draw screen with a house drawn twice, rough blue pencil lines under clean black lines, and in the column on the right the list of the frame's two line layers with the upper one open, and under it Up, Down, Merge down, Add layer, Copy layer, Add a paint layer and Delete layer](docs/screenshots/layers.png)
 
 The storyboard sheet of the sample project, as the app wrote it (a PDF; this is its page as a picture):
 
@@ -92,7 +92,7 @@ What it gives in the iPad Pro 11-inch simulator, held wide, in points. The sizes
 | Wide 16:9 | 630 x 352 | 928 x 522 | 1,002 x 563 |
 | Tall 9:16 | 198 x 352 | 376 x 669 | 376 x 669 |
 
-Checked in that simulator: the column at its three widths, on the left and on the right, moved by its top bar and resized by its edge; full screen; the brush menu; a wide and a tall page with the iPad held wide and upright; Quick with a voice on the panel and Draw with three frames at the narrow width. 370 Core tests pass; they do not cover the layout. Not checked: an iPad Pro 13-inch, a hand on a real iPad, and the scene background editor, which keeps the rows of tools above the page.
+Checked in that simulator: the column at its three widths, on the left and on the right, moved by its top bar and resized by its edge; full screen; the brush menu; a wide and a tall page with the iPad held wide and upright; Quick with a voice on the panel and Draw with three frames at the narrow width. 370 Core tests pass; they do not cover the layout. Not checked at the release: an iPad Pro 13-inch, a hand on a real iPad, and the scene background editor, which keeps the rows of tools above the page. The store pictures of Quick and Draw were taken afterwards in the iPad Pro 13-inch simulator and show the layout at that size.
 
 ## New in 0.16.0
 
@@ -164,7 +164,9 @@ Not checked in 0.14.0: sync between two real iPads, a folder in iCloud Drive or 
 
 Paint. A second row of brushes paints pixels where the first row draws lines: Charcoal, Soft pastel, Oil, Paint, Airbrush and Smudge. They work on a paint layer, which is added when one is picked. "Full screen" hides the tabs and the panel strip and puts every brush, tool and setting in one column beside the page; "Back to normal" brings the rest back.
 
-![Draw's page on the whole screen with a charcoal zigzag, a blue oil stroke and yellow pastel over a drawing, and a column on the right with Back to normal, Undo, Redo, the line brushes, the paint brushes with Soft pastel chosen, the tools and the brush's settings](docs/screenshots/paint.png)
+The picture is from 0.17.0, where the brushes are in one menu, full screen keeps the tools column at the width it has, and the button that brings the rest back reads "Back".
+
+![Draw's page in full screen, without the tabs and the frame strip: a charcoal zigzag, a blue oil stroke and yellow pastel over a drawing, a line at the page's lower edge reading Soft pastel, on paint layer 2 of 2, and the column on the right with Fold and Back, the brush menu reading Soft pastel, the three widths, the tools, Undo and Redo, the colors and the frame's controls](docs/screenshots/paint.png)
 
 - Every brush has "Brush settings": size in steps and opacity, and for a paint brush flow (how fast it builds up), spread (how far the marks scatter), grain (how much paper shows), the paper (fine, rough, canvas), whether pressing harder makes it wider or more solid, and "Steady hand", which evens out a shaky line. "Back to how the brush comes" resets one brush. Settings are kept per brush on the iPad.
 - Oil picks up the color under it and drags it along. Smudge moves paint without adding any. Charcoal and pastel go wider and fainter when the Pencil is tilted. The eraser rubs paint out on a paint layer.
