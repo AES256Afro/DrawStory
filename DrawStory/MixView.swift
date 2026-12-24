@@ -598,19 +598,48 @@ struct MixView: View {
                               lessLabel: "Earlier", moreLabel: "Later", canLess: panel.moveEnd > panel.moveStart + Panel.shortestMove + 0.001, canMore: panel.moveEnd < 0.999,
                               less: { editor.setMoveTiming(start: panel.moveStart, end: panel.moveEnd - 0.1) }, more: { editor.setMoveTiming(start: panel.moveStart, end: panel.moveEnd + 0.1) })
                 }
-                SectionLabel("Fade and dissolve").padding(.top, 4)
+                SectionLabel("Fade, dissolve and slide").padding(.top, 4)
                 CheckBox(isOn: panel.dissolveIn, label: "Dissolve out of the panel before") {
                     editor.setDissolve(!panel.dissolveIn)
                 }
                 .disabled(editor.selected == 0)
                 .opacity(editor.selected == 0 ? 0.4 : 1)
+                CheckBox(isOn: panel.slideIn != .none, label: "Slide in while the panel before slides out") {
+                    editor.setSlide(panel.slideIn == .none ? .fromRight : .none)
+                }
+                .disabled(editor.selected == 0)
+                .opacity(editor.selected == 0 ? 0.4 : 1)
+                if panel.slideIn != .none, editor.selected > 0 {
+                    Text("This panel comes in from")
+                        .font(.brand(15, .semibold))
+                        .foregroundStyle(Theme.ink)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                        ForEach(PanelSlide.allCases.filter { $0 != .none }, id: \.self) { side in
+                            Button(side.label) { editor.setSlide(side) }
+                                .buttonStyle(FlatButtonStyle(kind: panel.slideIn == side ? .dark : .plain, height: 44, fontSize: 15, fill: true))
+                                .accessibilityLabel("This panel slides in from \(side.label.lowercased())")
+                                .accessibilityAddTraits(panel.slideIn == side ? .isSelected : [])
+                        }
+                    }
+                    if editor.project.panels.filter({ $0.sceneID == panel.sceneID }).count > 1 {
+                        Button {
+                            let done = editor.useSlideOnScene()
+                            let kept = done.fading == 0 ? "" : " \(done.fading) that \(done.fading == 1 ? "fades" : "fade") in from black \(done.fading == 1 ? "was" : "were") left as \(done.fading == 1 ? "it is" : "they are")."
+                            editor.message = (done.changed == 0
+                                ? "Every other panel of this scene that can slide in already does it this way."
+                                : "\(done.changed) other \(done.changed == 1 ? "panel" : "panels") of this scene now \(done.changed == 1 ? "slides" : "slide") in from \(panel.slideIn.label.lowercased()).") + kept
+                        } label: { Text("Use this slide on the whole scene") }
+                            .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
+                            .accessibilityLabel("Make every panel of this scene slide in from the same side as this one")
+                    }
+                }
                 CheckBox(isOn: panel.fadeIn, label: "Fade in from black at the start") {
                     editor.setFade(in: !panel.fadeIn, out: panel.fadeOut)
                 }
                 CheckBox(isOn: panel.fadeOut, label: "Fade out to black at the end") {
                     editor.setFade(in: panel.fadeIn, out: !panel.fadeOut)
                 }
-                Text("A fade or a dissolve takes 0.6 seconds, or half the panel when the panel is shorter. A dissolve mixes the panel before, as it ended, into this one where there would be a cut. A panel does one or the other, and the first panel has nothing to dissolve out of. The picture changes; captions, the headline and the sound do not. Play shows it.")
+                Text("Each takes 0.6 seconds, or half the panel when the panel is shorter. A dissolve mixes the panel before, as it ended, into this one where there would be a cut. A slide moves both across the screen with a strip of page between them, like going from one panel of a comic page to the next. A panel arrives one way: by a cut, a dissolve, a slide or a fade in, and the first panel has no panel before it. The picture changes; captions, the headline and the sound do not. Play shows it.")
                     .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)

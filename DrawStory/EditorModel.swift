@@ -2933,8 +2933,11 @@ final class EditorModel: Identifiable {
         guard fadeIn != currentPanel.fadeIn || fadeOut != currentPanel.fadeOut else { return }
         project.panels[selected].fadeIn = fadeIn
         project.panels[selected].fadeOut = fadeOut
-        // A panel comes up out of black or out of the panel before it, not both.
-        if fadeIn { project.panels[selected].dissolveIn = false }
+        // A panel arrives one way: out of black, out of the panel before, or sliding in after it.
+        if fadeIn {
+            project.panels[selected].dissolveIn = false
+            project.panels[selected].slideIn = .none
+        }
         persist()
     }
 
@@ -2943,8 +2946,46 @@ final class EditorModel: Identifiable {
     func setDissolve(_ on: Bool) {
         guard on != currentPanel.dissolveIn else { return }
         project.panels[selected].dissolveIn = on
-        if on { project.panels[selected].fadeIn = false }
+        if on {
+            project.panels[selected].fadeIn = false
+            project.panels[selected].slideIn = .none
+        }
         persist()
+    }
+
+    /// Makes the open panel's picture slide in from one side while the panel before slides out the other, where
+    /// there would be a cut. `.none` takes the slide away.
+    func setSlide(_ slide: PanelSlide) {
+        guard slide != currentPanel.slideIn else { return }
+        project.panels[selected].slideIn = slide
+        if slide != .none {
+            project.panels[selected].fadeIn = false
+            project.panels[selected].dissolveIn = false
+        }
+        persist()
+    }
+
+    /// Gives the other panels of the open panel's scene the open panel's slide. Returns how many changed and how
+    /// many were left alone because they fade in from black. The story's first panel has nothing to slide in after.
+    func useSlideOnScene() -> (changed: Int, fading: Int) {
+        let source = currentPanel
+        var changed = 0
+        var fading = 0
+        for index in project.panels.indices where project.panels[index].sceneID == source.sceneID && index != selected && index > 0 {
+            var panel = project.panels[index]
+            guard !panel.fadeIn else {
+                fading += 1
+                continue
+            }
+            panel.slideIn = source.slideIn
+            if source.slideIn != .none { panel.dissolveIn = false }
+            if panel != project.panels[index] {
+                project.panels[index] = panel
+                changed += 1
+            }
+        }
+        if changed > 0 { persist() }
+        return (changed, fading)
     }
 
     /// Sets how loud the open panel's voice plays, as a factor on how it was recorded.

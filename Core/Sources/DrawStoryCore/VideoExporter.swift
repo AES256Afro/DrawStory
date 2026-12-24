@@ -667,10 +667,36 @@ enum FramePainter {
     /// cut at its edges, so a pan or zoom stays off the bands. The caption goes into the band below the picture,
     /// white on its black: large when it is `oneWord`, smaller and wrapped when it is a whole line. `headline` goes
     /// into the band above, in capitals. Without bands there is no headline and `oneWord` changes nothing.
-    static func frame(background: CGImage? = nil, drawing: CGImage?, photo: CGImage?, cutouts: [Placed] = [], bubbles: [Bubble] = [], visible: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), ofPicture: Bool = false, blackPage: Bool = false, shade: Double = 0, from: CGImage? = nil, fromShare: Double = 0, caption: String, oneWord: Bool = false, headline: String = "", layout: Layout) throws -> CVPixelBuffer {
+    ///
+    /// `from` is the panel before as it ended, a whole frame without words. With `fromShare` it lies over this
+    /// panel and thins out: a dissolve. With `slide` and `slideShare` it is on its way out one side while this
+    /// panel comes in from the other, `slideShare` of the way still to go, with a strip of page between the two:
+    /// white with a line along each panel's edge, or black with `darkGap` for two black pages. A slide stays
+    /// inside the picture's place, so the bands and their words do not move.
+    static func frame(background: CGImage? = nil, drawing: CGImage?, photo: CGImage?, cutouts: [Placed] = [], bubbles: [Bubble] = [], visible: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), ofPicture: Bool = false, blackPage: Bool = false, shade: Double = 0, from: CGImage? = nil, fromShare: Double = 0, slide: PanelSlide = .none, slideShare: Double = 0, darkGap: Bool = false, caption: String, oneWord: Bool = false, headline: String = "", layout: Layout) throws -> CVPixelBuffer {
         try paint(layout) { context, full in
+            let stage = layout.stage ?? full
+            let sliding = from != nil && slide != .none && slideShare > 0
+            // How far apart the two panels' places are: a picture's side and the strip between them.
+            let travel = CGSize(width: stage.width * (1 + Panel.slideGap), height: stage.height * (1 + Panel.slideGap))
+            // This panel's distance from its place. The context's y runs up, a slide's `down` runs down.
+            let arriving = CGVector(dx: slide.start.right * travel.width * min(slideShare, 1), dy: -slide.start.down * travel.height * min(slideShare, 1))
             withPage(layout, in: full, context: context) { page in
                 let picture = layout.picture(in: page)
+                if sliding {
+                    if darkGap {
+                        // Black under everything: where two black pages and the strip meet between two pixels,
+                        // the white under them would show as a thin gray line.
+                        context.setFillColor(black)
+                        context.fill(page)
+                    }
+                    context.saveGState()
+                    // With bands `page` is in the project's units, and the move is in the frame's.
+                    context.translateBy(x: arriving.dx * page.width / stage.width, y: arriving.dy * page.height / stage.height)
+                    // A photo that fills the picture and a zoomed picture are painted past the page's edges, where
+                    // the frame's own edge cuts them off. In a slide the strip and the panel before lie there.
+                    context.clip(to: page)
+                }
                 if blackPage {
                     // Before the zoom, so the page is black to its edges whatever part of it shows.
                     context.setFillColor(black)
@@ -740,8 +766,40 @@ enum FramePainter {
                     context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: min(shade, 1)))
                     context.fill(page)
                 }
+                if sliding {
+                    context.restoreGState()
+                }
             }
-            if let from, fromShare > 0 {
+            if let from, sliding {
+                // The panel before is one place further along the way this panel is going.
+                let here = stage.offsetBy(dx: arriving.dx, dy: arriving.dy)
+                let there = here.offsetBy(dx: -slide.start.right * travel.width, dy: slide.start.down * travel.height)
+                let sideways = slide.start.right != 0
+                let gap = sideways
+                    ? CGRect(x: min(here.maxX, there.maxX), y: stage.minY, width: stage.width * Panel.slideGap, height: stage.height)
+                    : CGRect(x: stage.minX, y: min(here.maxY, there.maxY), width: stage.width, height: stage.height * Panel.slideGap)
+                context.saveGState()
+                context.clip(to: stage)
+                context.setFillColor(darkGap ? black : white)
+                context.fill(gap)
+                if !darkGap {
+                    // Two white pages side by side would read as one picture. A line along each panel's edge
+                    // makes them two panels on a page.
+                    let line = max(2, min(stage.width, stage.height) * 0.005)
+                    context.setFillColor(ink)
+                    if sideways {
+                        context.fill(CGRect(x: gap.minX, y: gap.minY, width: line, height: gap.height))
+                        context.fill(CGRect(x: gap.maxX - line, y: gap.minY, width: line, height: gap.height))
+                    } else {
+                        context.fill(CGRect(x: gap.minX, y: gap.minY, width: gap.width, height: line))
+                        context.fill(CGRect(x: gap.minX, y: gap.maxY - line, width: gap.width, height: line))
+                    }
+                }
+                // `from` is a whole frame. Only its picture moves: with bands, what would come along is cut off.
+                context.clip(to: there)
+                context.draw(from, in: full.offsetBy(dx: there.minX - stage.minX, dy: there.minY - stage.minY))
+                context.restoreGState()
+            } else if let from, fromShare > 0 {
                 // A dissolve: the panel before, as it ended, lies over this one and thins out. `from` is a whole
                 // frame without words. It is painted before the caption and the headline, which change with the cut.
                 context.saveGState()

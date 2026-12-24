@@ -206,6 +206,38 @@ public struct SoundClip: Codable, Identifiable, Equatable, Sendable {
 
 /// A drawing placed on a panel like a paper cut-out. It can slide to a second position while the panel plays.
 /// A small move a cut-out keeps making for as long as its panel shows.
+/// The side a panel's picture slides in from where there would be a cut, while the panel before slides out the
+/// other side: the move from one panel of a comic page to the next.
+public enum PanelSlide: String, Codable, CaseIterable, Sendable {
+    case none, fromRight, fromBelow, fromLeft, fromAbove
+
+    public var label: String {
+        switch self {
+        case .none: return "None"
+        case .fromRight: return "The right"
+        case .fromBelow: return "Below"
+        case .fromLeft: return "The left"
+        case .fromAbove: return "Above"
+        }
+    }
+
+    /// Where the panel starts from, as steps to the right and down of its own place: 1 and 0 for the right.
+    public var start: (right: Double, down: Double) {
+        switch self {
+        case .none: return (0, 0)
+        case .fromRight: return (1, 0)
+        case .fromBelow: return (0, 1)
+        case .fromLeft: return (-1, 0)
+        case .fromAbove: return (0, -1)
+        }
+    }
+
+    // A side this version does not know reads as none, so one unknown word cannot make a project unreadable.
+    public init(from decoder: Decoder) throws {
+        self = PanelSlide(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none
+    }
+}
+
 public enum CutoutWiggle: String, Codable, CaseIterable, Sendable {
     case none, bob, sway, shake
 
@@ -709,6 +741,10 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
     /// The panel's picture comes up out of the last picture of the panel before it, over its first
     /// `Panel.fadeLength` seconds: a dissolve where there would be a cut. The first panel has nothing to come out of.
     public var dissolveIn: Bool
+    /// The panel's picture slides in from this side over its first `Panel.fadeLength` seconds while the last
+    /// picture of the panel before slides out the other side, with a strip of page between the two. The first
+    /// panel has nothing to slide in after.
+    public var slideIn: PanelSlide
     /// How long a panel with one frame shows when it has no voice.
     public var stillDuration: Double
     /// The panel's drawings in playing order. Never empty after `normalize()`.
@@ -770,6 +806,7 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
         self.voiceClean = false
         self.voiceVolume = 1
         self.dissolveIn = false
+        self.slideIn = .none
         self.id = id
         self.sceneID = sceneID
         self.text = text
@@ -821,6 +858,7 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
         let volume = try c.decodeIfPresent(Double.self, forKey: .voiceVolume) ?? 1
         voiceVolume = volume.isFinite ? min(max(volume, Panel.volumes.lowerBound), Panel.volumes.upperBound) : 1
         dissolveIn = try c.decodeIfPresent(Bool.self, forKey: .dissolveIn) ?? false
+        slideIn = try c.decodeIfPresent(PanelSlide.self, forKey: .slideIn) ?? .none
         speaker = try c.decodeIfPresent(UUID.self, forKey: .speaker)
         hint = try c.decodeIfPresent(String.self, forKey: .hint) ?? ""
         moveStart = try c.decodeIfPresent(Double.self, forKey: .moveStart) ?? 0
@@ -876,11 +914,24 @@ public struct Panel: Codable, Identifiable, Equatable, Sendable {
     }
 
     /// True when the picture changes between video frames even though the drawing does not: a pan or zoom, a
-    /// sliding cut-out, a fade or a dissolve.
+    /// sliding cut-out, a fade, a dissolve or a slide in.
     public var isAnimatedStill: Bool {
         // A close-up shows one part for its whole length, so its picture does not change either.
-        (motion != .none && motion != .closeUp) || fadeIn || fadeOut || dissolveIn || cutouts.contains { $0.moves || $0.isLively }
+        (motion != .none && motion != .closeUp) || fadeIn || fadeOut || dissolveIn || slideIn != .none || cutouts.contains { $0.moves || $0.isLively }
     }
+
+    /// How far the panel still is from its place `time` seconds in, when it slides in: 1 at the cut, where the
+    /// panel before fills the screen, and 0 once this one does. The move starts and stops gently, as a page
+    /// pushed across a table does. A panel that fades in from black or dissolves does that and does not slide.
+    public func slideShare(at time: Double, duration: Double) -> Double {
+        guard slideIn != .none, !fadeIn, !dissolveIn, duration > 0 else { return 0 }
+        let length = min(Panel.fadeLength, duration / 2)
+        let left = min(max(1 - max(time, 0) / length, 0), 1)
+        return left * left * (3 - 2 * left)
+    }
+
+    /// The strip of page between two panels in a slide, as a share of the picture's side along the move.
+    public static let slideGap: Double = 0.04
 
     /// How much of the panel before still shows over this one `time` seconds in: 1 at the cut, 0 once the
     /// dissolve is over. A panel that also fades in from black does that and does not dissolve.
@@ -1013,7 +1064,8 @@ public struct StoryProject: Codable, Identifiable, Equatable, Sendable {
     // something.
     // 11 since 0.13.0: a frame's drawing file can hold paint, and panels, cut-outs and bubbles have keys an older
     // version would drop (actions, wiggles, cast, speakers, pops, the voice's tone).
-    public static let currentFormat = 11
+    // 12 since 0.15.0: a panel can slide in, which an older version would drop.
+    public static let currentFormat = 12
 
     public var formatVersion: Int
     public var id: UUID
@@ -1377,7 +1429,7 @@ public enum ProjectTemplate: String, CaseIterable, Sendable {
         switch self {
         case .blank: return "One page. Anything goes."
         case .talk: return "Wide, close, close, wide"
-        case .fourPanels: return "One beat on each"
+        case .fourPanels: return "One beat on each, a slide between"
         case .loop: return "One panel that moves"
         case .tallShort: return "9:16 for a phone, five panels"
         case .words: return "White words on black"
@@ -1424,6 +1476,8 @@ public enum ProjectTemplate: String, CaseIterable, Sendable {
             var panel = Panel(sceneID: sceneID, stillDuration: self == .tallShort || self == .words ? 3 : Panel.defaultStillDuration)
             panel.blackPage = self == .words
             panel.hint = said.indices.contains(index) ? said[index] : ""
+            // A page of panels is read by moving from one to the next. The first has nothing to slide in after.
+            if self == .fourPanels, index > 0 { panel.slideIn = .fromRight }
             return panel
         }
     }

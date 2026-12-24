@@ -46,7 +46,11 @@
 
 **I want to see one moment of the video, or play from the middle.** Open "Play and mix" and put a finger on the Time ruler over the tracks. The picture shows the video at that moment, and "Play" goes on from there. "Edit panel ..." on the picture goes back to the panel's own picture.
 
-**I want one panel to melt into the next and not cut.** In "Play and mix" pick the second of the two panels and tick "Dissolve out of the panel before" under "Fade and dissolve". Drag the playhead over the start of that panel to see it.
+**I want one panel to melt into the next and not cut.** In "Play and mix" pick the second of the two panels and tick "Dissolve out of the panel before" under "Fade, dissolve and slide". Drag the playhead over the start of that panel to see it.
+
+**I want the picture to move from one panel to the next, like a comic page.** In "Play and mix" pick the second of the two panels and tick "Slide in while the panel before slides out" under "Fade, dissolve and slide". The panel before moves out one side while this one comes in from the other. "This panel comes in from" picks the side: the right, below, the left or above. "Use this slide on the whole scene" does the same for the scene's other panels. Drag the playhead over the start of the panel to see it.
+
+**My "Four panels" project slides between panels and I want plain cuts.** That layout starts with a slide on its second, third and fourth panel. In "Play and mix" pick a panel and untick "Slide in while the panel before slides out". The other layouts start with cuts.
 
 **One voice is much louder than the others.** In "Play and mix" pick a panel with a voice and press "Make every voice about as loud". "Quieter" and "Louder" above it set one voice by hand, and "Back to as recorded" undoes that.
 
@@ -108,7 +112,7 @@
 
 **A project shows up twice after a sync, one of them with "(copy from ...)" in its title.** It was changed on two iPads before either synced. Both versions were kept. Open both, keep the one you want and delete the other.
 
-**Sync says a project was saved by a newer version, or a backup will not open on my other iPad.** Version 0.13.0 keeps things earlier versions do not know (paint layers, actions, characters and who speaks a line; before that a voice's sound and room settings, the colors picked for a project, a voice's volume and a dissolve, a voice's room and clean-up; and bubble kinds, colors and typefaces, layers, loops, scene backgrounds). An older copy of the app leaves such a project alone so that nothing in it is lost. Update the app on that iPad, then sync or open the backup again.
+**Sync says a project was saved by a newer version, or a backup will not open on my other iPad.** A newer version keeps things an older one does not know (since 0.15.0 a slide from one panel to the next; since 0.13.0 paint layers, actions, characters and who speaks a line; before that a voice's sound and room settings, the colors picked for a project, a voice's volume and a dissolve, a voice's room and clean-up; and bubble kinds, colors and typefaces, layers, loops, scene backgrounds). An older copy of the app leaves such a project alone so that nothing in it is lost. Update the app on that iPad, then sync or open the backup again.
 
 **How do I move everything to a new iPad?** On the old iPad choose a sync folder in iCloud Drive and wait for "Synced". On the new iPad choose the same folder. The projects come along, and the library with its stamps, sounds, actions and characters. Or use "Back up" on each project and "Back up the library", and "Open a backup" on the new iPad.
 

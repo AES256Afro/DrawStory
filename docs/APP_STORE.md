@@ -48,7 +48,8 @@ VOICES AND SOUND
 - One voice per panel, or one take for a whole scene, split at the pauses
 - High and low voice effects, a count before recording
 - A playhead over the whole story: drag to any moment, play from there
-- Dissolves between panels, a volume for each voice, and one button that evens the voices out
+- Dissolves between panels, or a slide from one panel to the next like a comic page
+- A volume for each voice, and one button that evens the voices out
 - Noise reduction while recording, and a filter that takes steady noise out of a take afterwards
 - Rooms for a voice: hallway, empty factory, old mall, tiled room, each with its strength, ring and tone to set
 - Sounds for a voice: phone, old radio, megaphone, robot, behind a wall, echo
@@ -98,7 +99,7 @@ storyboard,comic,animation,stop motion,cartoon,voice,flipbook,drawing,panels,spe
 ## What's new (for an update)
 
 ```
-Paint brushes: charcoal, soft pastel, oil, paint, airbrush and smudge, each with its own settings, plus fill, mirror and a full-screen page. Characters you save once, with mouths that move and eyes that blink. Lines with speakers, bubbles that point at them, and shots that close in on them. Actions: a few frames kept and played on any panel. Words that jump out. Bass, treble and distance for a voice. Two sample stories to open and take apart.
+A slide from one panel to the next, like going across a comic page: from the right, below, the left or above. New project now starts from an empty page or a layout of first panels. Paint brushes: charcoal, soft pastel, oil, paint, airbrush and smudge, each with its own settings, plus fill, mirror and a full-screen page. Characters you save once, with mouths that move and eyes that blink. Lines with speakers, bubbles that point at them, and shots that close in on them. Actions: a few frames kept and played on any panel. Words that jump out. Bass, treble and distance for a voice. Two sample stories to open and take apart.
 ```
 
 ## Other fields

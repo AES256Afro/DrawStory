@@ -43,8 +43,10 @@ final class StoryFrames {
     private var openImages: [CGImage?] = []
     private var mouth: [Bool] = []
     private var first: Int64 = 0
-    /// The last picture of the panel before, when this one dissolves out of it.
+    /// The last picture of the panel before, when this one dissolves out of it or slides in after it.
     private var from: CGImage?
+    /// True when this panel and the one before both have a black page, so the strip between them in a slide is black.
+    private var darkGap = false
     // One frame's pictures are kept at a time: a long stop-motion panel would not fit in memory otherwise.
     private var shown = -1
     private var drawing: CGImage?
@@ -128,8 +130,8 @@ final class StoryFrames {
             buffer = nil
         }
         // A still picture is painted once and reused until a bubble comes or goes, a mouth opens or closes or
-        // the caption's word changes. A pan, zoom, sliding cut-out, fade or dissolve needs a new painting for
-        // every video frame.
+        // the caption's word changes. A pan, zoom, sliding cut-out, fade, dissolve or slide in needs a new
+        // painting for every video frame.
         if let buffer, !panel.isAnimatedStill {
             return buffer
         }
@@ -140,6 +142,7 @@ final class StoryFrames {
             visible: panel.visibleRect(at: done), ofPicture: panel.motion.usesClosePart, blackPage: panel.blackPage,
             shade: panel.shade(at: time, duration: entry.duration, step: 1 / rate),
             from: from, fromShare: from == nil ? 0 : panel.dissolveShare(at: time, duration: entry.duration),
+            slide: panel.slideIn, slideShare: from == nil ? 0 : panel.slideShare(at: time, duration: entry.duration), darkGap: darkGap,
             caption: caption, oneWord: words != nil, headline: project.headline, layout: layout
         )
         buffer = made
@@ -175,7 +178,8 @@ final class StoryFrames {
         shutImages = FramePainter.shutImages(of: panel, project: project.id, store: store)
         first = at == 0 ? titleEnd : ends[at - 1]
         mouth = voiceLevels[entry.index]?.mouthOpen(frames: Int(max(0, ends[at] - first)), framesPerSecond: rate, from: Double(first) / rate - entry.start) ?? []
-        from = at > 0 && panel.dissolveIn && !panel.fadeIn ? try lastPicture(of: at - 1) : nil
+        from = at > 0 && !panel.fadeIn && (panel.dissolveIn || panel.slideIn != .none) ? try lastPicture(of: at - 1) : nil
+        darkGap = at > 0 && panel.blackPage && project.panels[timeline[at - 1].index].blackPage
         shown = -1
         drawing = nil
         photo = nil
@@ -187,7 +191,8 @@ final class StoryFrames {
     }
 
     /// The panel at `at` in the timeline as its last video frame shows it, without a caption or a headline: what
-    /// the next panel dissolves out of. A panel that fades out ends black, so the next one then comes out of black.
+    /// the next panel dissolves out of or slides in after. A panel that fades out ends black, so the next one then
+    /// comes out of black.
     private func lastPicture(of at: Int) throws -> CGImage? {
         let entry = timeline[at]
         let panel = project.panels[entry.index]
