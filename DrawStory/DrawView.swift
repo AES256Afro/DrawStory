@@ -12,12 +12,25 @@ struct DrawView: View {
     @State private var confirmDeleteLayer = false
 
     var body: some View {
-        WorkLayout(expanded: editor.drawingExpanded) {
-            drawingColumn
-        } side: {
-            sidePanel
-        } footer: {
-            footer
+        GeometryReader { geo in
+            // As in Quick: held wide, or with a tall page, the tools are in the column beside the page.
+            let wide = geo.size.width >= geo.size.height || pageIsTall
+            let rail = wide && settings.panelWidth == .rail
+            WorkLayout(expanded: editor.drawingExpanded, adjustable: true, isFullScreen: editor.drawingExpanded, onFullScreen: { editor.drawingExpanded.toggle() }, beside: wide) {
+                drawingColumn(wide: wide)
+            } side: {
+                if rail {
+                    ToolRail(editor: editor)
+                } else {
+                    sidePanel(wide: wide)
+                }
+            } footer: {
+                if rail {
+                    railFooter
+                } else {
+                    footer(wide: true)
+                }
+            }
         }
         .confirmationDialog("Delete layer \(editor.activeLayer + 1) with what is drawn on it? The frame as it is now is kept under Earlier versions in Stamps and history.", isPresented: $confirmDeleteLayer, titleVisibility: .visible) {
             Button("Delete layer", role: .destructive) { editor.deleteLayer() }
@@ -35,8 +48,34 @@ struct DrawView: View {
         }
     }
 
-    @ViewBuilder private var drawingColumn: some View {
-        if editor.drawingExpanded {
+    /// A page taller than it is wide leaves room at its sides, so its strip stands beside it.
+    private var pageIsTall: Bool {
+        editor.canvasSize.height > editor.canvasSize.width
+    }
+
+    @ViewBuilder private func drawingColumn(wide: Bool) -> some View {
+        if wide {
+            Group {
+                if editor.drawingExpanded {
+                    CanvasArea(editor: editor)
+                } else if pageIsTall {
+                    HStack(spacing: 10) {
+                        if settings.leftHanded { strip(upright: true) }
+                        CanvasArea(editor: editor)
+                            .frame(maxWidth: .infinity)
+                        if !settings.leftHanded { strip(upright: true) }
+                    }
+                } else {
+                    VStack(spacing: 10) {
+                        CanvasArea(editor: editor)
+                        strip(upright: false)
+                    }
+                }
+            }
+            .padding(.horizontal, editor.drawingExpanded ? 14 : 20)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if editor.drawingExpanded {
             // The page has the whole screen, with every tool down one side: the side the controls are on.
             HStack(spacing: 0) {
                 if settings.leftHanded {
@@ -53,9 +92,8 @@ struct DrawView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 10) {
-                DrawingToolbar(editor: editor, canExpand: true)
                 CanvasArea(editor: editor)
-                strip
+                strip(upright: false)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
@@ -63,33 +101,39 @@ struct DrawView: View {
         }
     }
 
-    private var strip: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Array(editor.currentPanel.frames.enumerated()), id: \.element.id) { index, frame in
-                        Button { editor.selectFrame(index) } label: {
-                            VStack(alignment: .leading, spacing: 0) {
-                                ZStack {
-                                    Color.white
-                                    if let thumbnail = editor.thumbnails[frame.id] {
-                                        Image(uiImage: thumbnail).resizable().scaledToFit()
-                                    }
+    /// The panel's frames to tap between: a row under the page, or a column beside a tall one.
+    private func strip(upright: Bool) -> some View {
+        let shape = editor.canvasSize.width / max(editor.canvasSize.height, 1)
+        return ScrollViewReader { proxy in
+            ScrollView(upright ? .vertical : .horizontal, showsIndicators: false) {
+                let cards = ForEach(Array(editor.currentPanel.frames.enumerated()), id: \.element.id) { index, frame in
+                    Button { editor.selectFrame(index) } label: {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ZStack {
+                                Color.white
+                                if let thumbnail = editor.thumbnails[frame.id] {
+                                    Image(uiImage: thumbnail).resizable().scaledToFit()
                                 }
-                                .frame(width: 120, height: 67.5)
-                                Text(verbatim: (editor.currentPanel.frames.count == 1 ? "\(index + 1)" : "\(index + 1) · \(String(format: "%.2f", Double(frame.hold) / Double(editor.project.framesPerSecond))) s") + (index < editor.currentPanel.loopStart && editor.currentPanel.frames.count > 1 ? " · once" : ""))
-                                    .font(.brand(14))
-                                    .foregroundStyle(Theme.ink)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 4)
                             }
-                            .background(Color.white)
-                            .overlay(Rectangle().strokeBorder(index == editor.selectedFrame ? Theme.ink : Theme.line, lineWidth: 2))
+                            .frame(width: upright ? 76 : 120, height: upright ? min(76 / shape, 150) : 67.5)
+                            Text(verbatim: (editor.currentPanel.frames.count == 1 ? "\(index + 1)" : "\(index + 1) · \(String(format: "%.2f", Double(frame.hold) / Double(editor.project.framesPerSecond))) s") + (!upright && index < editor.currentPanel.loopStart && editor.currentPanel.frames.count > 1 ? " · once" : ""))
+                                .font(.brand(upright ? 13 : 14))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 4)
                         }
-                        .buttonStyle(.plain)
-                        .id(frame.id)
-                        .accessibilityLabel("Frame \(index + 1)")
+                        .background(Color.white)
+                        .overlay(Rectangle().strokeBorder(index == editor.selectedFrame ? Theme.ink : Theme.line, lineWidth: 2))
                     }
+                    .buttonStyle(.plain)
+                    .id(frame.id)
+                    .accessibilityLabel("Frame \(index + 1)")
+                }
+                if upright {
+                    VStack(spacing: 8) { cards }
+                } else {
+                    HStack(spacing: 8) { cards }
                 }
             }
             .onChange(of: editor.selectedFrame) { _, new in
@@ -99,13 +143,43 @@ struct DrawView: View {
                 }
             }
         }
-        .frame(height: 96)
+        .frame(width: upright ? 80 : nil, height: upright ? nil : 96)
     }
 
-    private var sidePanel: some View {
+    /// `wide` is the column beside the page: the tools, then the frame's controls under them. Under the page, on
+    /// an upright iPad, the two stand side by side.
+    @ViewBuilder private func sidePanel(wide: Bool) -> some View {
+        if wide {
+            VStack(alignment: .leading, spacing: 10) {
+                ToolPanel(editor: editor)
+                Rectangle().fill(Theme.line).frame(height: 1).padding(.vertical, 2)
+                frameControls
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color.white)
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                ToolPanel(editor: editor)
+                    .frame(width: 300)
+                VStack(alignment: .leading, spacing: 10) {
+                    frameControls
+                    Button { editor.drawingExpanded = true } label: { Text("Full screen") }
+                        .buttonStyle(FlatButtonStyle(height: 40, fontSize: 14, fill: true))
+                        .accessibilityLabel("Full screen: show only the tools and the page")
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(Color.white)
+        }
+    }
+
+    /// The open frame: how long it shows, the frames around it, its layers, its loop, its picture and its voice.
+    @ViewBuilder private var frameControls: some View {
         let frames = editor.currentPanel.frames
         let frame = editor.currentFrame
-        return VStack(alignment: .leading, spacing: 10) {
+        Group {
             SectionLabel("Panel \(editor.project.label(forPanelAt: editor.selected)), frame \(editor.selectedFrame + 1) of \(frames.count)")
             HStack(spacing: 6) {
                 Button("Add frame") { editor.addFrame() }
@@ -115,26 +189,26 @@ struct DrawView: View {
             }
             if frames.count == 1 {
                 // A still has no steps to hold: its length is the panel's, in half seconds, until it has a voice.
-                HStack(spacing: 6) {
-                    Button("Show shorter") { editor.changeStillLength(by: -0.5) }
+                FitRow {
+                    Button { editor.changeStillLength(by: -0.5) } label: { Text("Show shorter").fixedSize() }
                         .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(editor.currentPanel.voiceDuration != nil || editor.currentPanel.stillDuration <= Panel.minimumDuration)
-                    Button("Show longer") { editor.changeStillLength(by: 0.5) }
+                    Button { editor.changeStillLength(by: 0.5) } label: { Text("Show longer").fixedSize() }
                         .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(editor.currentPanel.voiceDuration != nil || editor.currentPanel.stillDuration >= EditorModel.longestStill)
                 }
             } else {
-                HStack(spacing: 6) {
-                    Button("Show shorter") { editor.changeHold(by: -1) }
+                FitRow {
+                    Button { editor.changeHold(by: -1) } label: { Text("Show shorter").fixedSize() }
                         .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(frame.hold <= 1)
-                    Button("Show longer") { editor.changeHold(by: 1) }
+                    Button { editor.changeHold(by: 1) } label: { Text("Show longer").fixedSize() }
                         .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(frame.hold >= EditorModel.maxHold)
                 }
             }
             if frames.count > 1 {
-                HStack(spacing: 6) {
+                FitRow {
                     Button { editor.moveFrame(by: -1) } label: { Text("Move earlier").fixedSize() }
                         .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                         .disabled(editor.selectedFrame == 0)
@@ -174,11 +248,11 @@ struct DrawView: View {
             if frames.count > 1 {
                 let loop = min(editor.currentPanel.loopStart, frames.count - 1)
                 SectionLabel("Loop")
-                HStack(spacing: 6) {
-                    Button { editor.setLoopStart(editor.selectedFrame) } label: { Text("Loop from this frame") }
+                FitRow {
+                    Button { editor.setLoopStart(editor.selectedFrame) } label: { Text("Loop from this frame").fixedSize() }
                         .buttonStyle(FlatButtonStyle(kind: loop == editor.selectedFrame && loop > 0 ? .dark : .plain, fontSize: 15, fill: true))
                         .disabled(editor.selectedFrame == 0)
-                    Button { editor.setLoopStart(0) } label: { Text("All loop") }
+                    Button { editor.setLoopStart(0) } label: { Text("All loop").fixedSize() }
                         .buttonStyle(FlatButtonStyle(kind: loop == 0 ? .dark : .plain, fontSize: 15, fill: true))
                         .accessibilityLabel("All frames loop")
                 }
@@ -190,7 +264,7 @@ struct DrawView: View {
 
             SectionLabel("Picture")
             if editor.referenceImage != nil {
-                HStack(spacing: 6) {
+                FitRow {
                     Button { editor.referenceShown.toggle() } label: { Text(editor.referenceShown ? "Hide reference" : "Show reference").fixedSize() }
                         .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
                     Button { editor.removeReference() } label: { Text("Remove it").fixedSize() }
@@ -199,7 +273,7 @@ struct DrawView: View {
                 }
             }
             if frame.photo != nil {
-                HStack(spacing: 6) {
+                FitRow {
                     Button { editor.setPhotoUse(.picture) } label: { Text("The frame").fixedSize() }
                         .buttonStyle(FlatButtonStyle(kind: frame.photo == .picture ? .dark : .plain, fontSize: 14, fill: true))
                     Button { editor.setPhotoUse(.guide) } label: { Text("A guide").fixedSize() }
@@ -213,25 +287,36 @@ struct DrawView: View {
 
             MoreScreens(editor: editor, origin: .draw)
 
-            VoiceControls(editor: editor, recordHeight: 52)
+            VoiceControls(editor: editor, recordHeight: 46, compact: true)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.white)
     }
 
     /// Kept under the other controls, in view.
-    private var footer: some View {
+    private func footer(wide: Bool) -> some View {
         HStack(spacing: 8) {
             Button(editor.currentPanel.frames.count > 1 ? "Delete frame" : "Empty frame") { confirmDelete = true }
-                .buttonStyle(FlatButtonStyle(height: 48, fontSize: 15, fill: true))
+                .buttonStyle(FlatButtonStyle(height: wide ? 42 : 48, fontSize: wide ? 14 : 15, fill: true))
             Button(makingPreview ? "Preparing" : "Play panel") { play() }
-                .buttonStyle(FlatButtonStyle(kind: .dark, height: 48, fill: true))
+                .buttonStyle(FlatButtonStyle(kind: .dark, height: wide ? 42 : 48, fontSize: wide ? 14 : 15, fill: true))
                 .disabled(makingPreview)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, wide ? 14 : 16)
         .padding(.top, 10)
-        .padding(.bottom, 16)
+        .padding(.bottom, wide ? 14 : 16)
+    }
+
+    /// Under the rail's tools: another frame, and the panel played.
+    private var railFooter: some View {
+        VStack(spacing: 6) {
+            Button { editor.addFrame() } label: { Text("Frame +") }
+                .buttonStyle(RailButtonStyle())
+                .accessibilityLabel("Add frame")
+            Button { play() } label: { Text(makingPreview ? "Wait" : "Play") }
+                .buttonStyle(RailButtonStyle(kind: .dark))
+                .disabled(makingPreview)
+                .accessibilityLabel("Play panel")
+        }
+        .padding(6)
     }
 
     /// What a layer's row says: its place, whether it holds lines or paint, and whether it is open or hidden.
@@ -259,7 +344,7 @@ struct DrawView: View {
         SectionLabel(layers.count == 1 ? "Layers" : "Layers, top first")
         if layers.count > 1 {
             ForEach(Array(layers.enumerated()).reversed(), id: \.element.id) { index, layer in
-                HStack(spacing: 6) {
+                FitRow {
                     Button { editor.selectLayer(index) } label: {
                         Text(verbatim: layerName(index, layer))
                             .fixedSize()
@@ -272,12 +357,12 @@ struct DrawView: View {
                     }
                 }
             }
-            HStack(spacing: 6) {
-                Button("Up") { editor.moveLayer(by: 1) }
+            FitRow {
+                Button { editor.moveLayer(by: 1) } label: { Text("Up").fixedSize() }
                     .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     .disabled(editor.activeLayer >= layers.count - 1)
                     .accessibilityLabel("Move this layer up")
-                Button("Down") { editor.moveLayer(by: -1) }
+                Button { editor.moveLayer(by: -1) } label: { Text("Down").fixedSize() }
                     .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     .disabled(editor.activeLayer == 0)
                     .accessibilityLabel("Move this layer down")

@@ -20,11 +20,15 @@
 
 **I deleted a voice by mistake.** It is in the trash for 30 days: open "Stamps and history" in Quick or Draw (or "Trash" in Storyboard), find "Panel ..., voice" under Trash and press "Put back".
 
-**I want the page to fill the screen while I draw.** Press "Full screen" in the second row of tools in Quick or Draw. Only the tools and the page stay. "Back to normal" in the same place brings everything back.
+**I want the page to fill the screen while I draw.** Two things, in Quick or Draw. "Fold" at the top of the column of tools makes the column a narrow rail. "Full screen" beside it hides the tabs and the panel strip; "Back" brings them back. Both together give the page nearly the whole screen. In the rail, "Open" brings the column back and "Full" is the full screen.
+
+**I want the tools on the other side, or the column wider or narrower.** Drag the column by its top bar (the three short lines) across the middle of the screen and let go: it docks on that side. Drag the line between the column and the page and the column snaps to three widths. Both are kept for next time.
+
+**Where did the rows of brushes go?** Since 0.17.0 they are in one menu at the top of the column beside the page: tap the brush's name. The three widths and "Brush settings" are right under it.
 
 **The drawing is too small to work on a detail.** Pinch with two fingers on the drawing in Quick or Draw to zoom in, up to 10 times (1,000 percent). Two fingers move the page. "Show the whole page" at the top right of the drawing goes back.
 
-**I want a straight line, a box or a circle.** In Quick or Draw choose Line, Box or Oval in the second row of tools and drag on the page from one end to the other. The shape uses the brush, color and width chosen last (the brush is marked in yellow while a shape tool is on). For a circle, drag about as far down as across.
+**I want a straight line, a box or a circle.** In Quick or Draw choose Line, Box or Oval in the column of tools and drag on the page from one end to the other. The shape uses the brush, color and width chosen last (the brush is marked in yellow while a shape tool is on). For a circle, drag about as far down as across.
 
 **I want to move, resize, turn or copy something I drew.** Choose Select, then draw a loop round the lines or tap one of them. Drag inside the dashed box to move them, a corner square to resize them and the round handle to turn them. The bar at the bottom of the page has Flip, Copy, Delete and "Let go". Select picks lines of the layer that is open. A speech bubble, other words and a cut-out are not lines of the drawing: move those in Staging ("Text and bubbles").
 
@@ -86,13 +90,13 @@
 
 **Sync says the folder cannot be found.** The folder was moved or renamed, or its app was removed. On the Start screen press "Stop syncing", then "Choose a sync folder" and pick it again. Nothing is lost by stopping.
 
-**I picked Charcoal and the app says it is on "paint layer 2". What is a paint layer?** The first row of brushes draws lines, which Select can pick up and move. The second row (Charcoal, Soft pastel, Oil, Paint, Airbrush, Smudge) paints, and paint lives on a layer of its own that is added the first time you pick one of them. Draw lists a frame's layers, top first, and "Add a paint layer" makes another. A frame can have four layers.
+**I picked Charcoal and the app says it is on "paint layer 2". What is a paint layer?** The brushes under "Line" in the brush menu draw lines, which Select can pick up and move. The ones under "Paint" (Charcoal, Soft pastel, Oil, Paint, Airbrush, Smudge) paint, and paint lives on a layer of its own that is added the first time you pick one of them. Draw lists a frame's layers, top first, and "Add a paint layer" makes another. A frame can have four layers.
 
 **How do I change how a brush paints?** "Brush settings" in the tool bar: size and opacity for every brush, and for a paint brush also flow, spread, grain, the paper, what pressing harder does, and "Steady hand". Each is a step down and a step up. "Back to how the brush comes" resets that one brush.
 
 **Fill colors the whole page.** Fill stops at lines, and a gap in an outline lets it through. Close the gap and tap again; Undo takes a fill back. Paint under the lines goes on its own layer, so the lines stay clean.
 
-**How do I draw on the whole screen?** "Full screen" in the tool bar of Quick or Draw. The tabs and the panel strip go away and every brush, tool and setting sits in one column beside the page. "Back to normal" is at the top of that column.
+**How do I draw on the whole screen?** "Full screen" at the top of the column of tools in Quick or Draw. The tabs and the panel strip go away. "Back" in the same place brings them back, and "Fold" makes the column a narrow rail for still more room.
 
 **How do I make a picture draw itself?** In Draw, "Make it draw itself" adds frames before the open one that show its lines a few strokes at a time, in the order they were drawn, and the panel then holds on the finished picture. It works on lines; paint comes with the last frame.
 

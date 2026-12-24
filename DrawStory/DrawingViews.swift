@@ -122,6 +122,8 @@ struct ToolButtons: View {
 /// The three quick widths of the open brush.
 struct WidthDots: View {
     var editor: EditorModel
+    /// How wide and high each button is.
+    var side: CGFloat = 44
 
     var body: some View {
         ForEach(EditorModel.widthNames.indices, id: \.self) { index in
@@ -129,7 +131,7 @@ struct WidthDots: View {
                 Circle()
                     .fill(Theme.ink)
                     .frame(width: CGFloat(6 + index * 6), height: CGFloat(6 + index * 6))
-                    .frame(width: 44, height: 44)
+                    .frame(width: side, height: side)
                     .background(Color.white)
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(editor.widthIndex == index ? Theme.ink : Theme.line, lineWidth: editor.widthIndex == index ? 2 : 1))
             }
@@ -145,6 +147,10 @@ struct InkSwatches: View {
     var editor: EditorModel
     var own: Bool
     var standard = true
+    /// The line between the standard inks and the project's own. Left out where the swatches wrap in a grid.
+    var divided = true
+    /// The side of a swatch's square. Under 30 the swatches are packed for the narrow panel.
+    var size: CGFloat = 30
 
     var body: some View {
         if standard {
@@ -158,7 +164,7 @@ struct InkSwatches: View {
             }
         }
         if own {
-            if standard, !editor.project.palette.isEmpty {
+            if standard, divided, !editor.project.palette.isEmpty {
                 Rectangle().fill(Theme.line).frame(width: 1, height: 30).padding(.horizontal, 4)
             }
             ForEach(editor.project.palette, id: \.self) { color in
@@ -177,12 +183,12 @@ struct InkSwatches: View {
     private func swatch(_ color: Color, edged: Bool, chosen: Bool) -> some View {
         RoundedRectangle(cornerRadius: 4)
             .fill(color)
-            .frame(width: 30, height: 30)
+            .frame(width: size, height: size)
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(edged ? Theme.lineStrong : Color.clear, lineWidth: 1))
-            .padding(5)
+            .padding(size < 30 ? 4 : 5)
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(chosen ? Theme.ink : Color.clear, lineWidth: 2))
             // A swatch is 40 pt across. The rows are 44 pt high, so the height makes up the touch target.
-            .frame(height: 44)
+            .frame(height: size < 30 ? 36 : 44)
             .contentShape(Rectangle())
     }
 }
@@ -329,11 +335,13 @@ struct StudioColumn: View {
 /// open, and the color it closes on is kept with the project.
 struct InkPickerButton: View {
     var editor: EditorModel
+    /// True makes the button as wide as its column and a little lower, for the side panel.
+    var fill = false
     @State private var picker = InkPicker()
 
     var body: some View {
         Button { picker.open(editor: editor) } label: { Text("More colors").fixedSize() }
-            .buttonStyle(FlatButtonStyle())
+            .buttonStyle(FlatButtonStyle(height: fill ? 40 : 44, fontSize: fill ? 14 : 15, fill: fill))
             .background(InkPickerAnchor(picker: picker))
     }
 }
@@ -844,10 +852,26 @@ struct ReferenceInset: View {
     }
 }
 
+/// Buttons side by side where their labels fit whole, and one under the other where they do not: the narrow
+/// panel beside the page is 212 pt inside, and a label is never cut to make a row fit.
+struct FitRow<Content: View>: View {
+    var spacing: CGFloat = 6
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: spacing) { content }
+            VStack(spacing: spacing) { content }
+        }
+    }
+}
+
 /// The buttons to the library and to Staging, in the controls of Quick and Draw.
 struct MoreScreens: View {
     var editor: EditorModel
     var origin: AppTab
+    /// Lower buttons, for the side panel that also holds the tools.
+    var compact = false
 
     var body: some View {
         // Side by side only where each gets at least 180 pt: in the 292 pt column beside the drawing the labels
@@ -857,7 +881,7 @@ struct MoreScreens: View {
                 library.frame(minWidth: 180)
                 words.frame(minWidth: 180)
             }
-            VStack(spacing: 8) {
+            VStack(spacing: compact ? 6 : 8) {
                 library
                 words
             }
@@ -866,12 +890,12 @@ struct MoreScreens: View {
 
     private var library: some View {
         Button("Stamps and history") { editor.openLibrary(from: origin) }
-            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
+            .buttonStyle(FlatButtonStyle(height: compact ? 40 : 44, fontSize: compact ? 14 : 15, fill: true))
     }
 
     private var words: some View {
         Button("Text and bubbles") { editor.openStaging() }
-            .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
+            .buttonStyle(FlatButtonStyle(height: compact ? 40 : 44, fontSize: compact ? 14 : 15, fill: true))
     }
 }
 
@@ -903,26 +927,47 @@ struct WorkLayout<Main: View, Side: View, Footer: View>: View {
     @Environment(AppSettings.self) private var settings
     /// True shows the main part alone, without the controls beside or under it.
     var expanded = false
+    /// Quick and Draw on a wide screen: the column takes its width from the settings, moves to the other side
+    /// when its top bar is dragged there, and snaps between its widths when its inner edge is dragged. The
+    /// column then stays beside the page in full screen too.
+    var adjustable = false
+    /// For an adjustable column: whether the page has the whole screen now, and what its button for that does.
+    var isFullScreen = false
+    var onFullScreen: (() -> Void)?
+    /// Set to put the controls beside the main part whatever the screen's shape. Quick and Draw do for a tall
+    /// page on an upright iPad: under four rows of tools and over the controls it was left a few centimeters.
+    var beside: Bool?
     @ViewBuilder var main: Main
     @ViewBuilder var side: Side
     /// Controls that stay in view under the others however many those are, such as Next panel. The others
     /// scroll above them when the column runs out of room.
     @ViewBuilder var footer: Footer
+    /// While the column's top bar is dragged: true when letting go would put the column on the left.
+    @State private var dropLeft: Bool?
 
     var body: some View {
         GeometryReader { geo in
-            if expanded {
+            let wide = beside ?? (geo.size.width >= geo.size.height)
+            if expanded, !(adjustable && wide) {
                 main
-            } else if geo.size.width >= geo.size.height {
+            } else if wide {
+                let adjusts = adjustable
                 HStack(spacing: 0) {
                     if settings.leftHanded {
-                        column.frame(width: 300)
-                        Divider()
+                        column(adjusts: adjusts, total: geo.size.width).frame(width: adjusts ? settings.panelWidth.points : 300)
+                        edge(adjusts: adjusts, total: geo.size.width)
                         main
                     } else {
                         main
-                        Divider()
-                        column.frame(width: 300)
+                        edge(adjusts: adjusts, total: geo.size.width)
+                        column(adjusts: adjusts, total: geo.size.width).frame(width: adjusts ? settings.panelWidth.points : 300)
+                    }
+                }
+                .coordinateSpace(name: WorkLayoutSpace.name)
+                .overlay(alignment: dropLeft == true ? .leading : .trailing) {
+                    // Where the column lands if the finger lifts now.
+                    if let dropLeft, dropLeft != settings.leftHanded {
+                        Rectangle().fill(Theme.accent).frame(width: 8).allowsHitTesting(false)
                     }
                 }
             } else {
@@ -948,8 +993,12 @@ struct WorkLayout<Main: View, Side: View, Footer: View>: View {
     }
 
     /// The controls as a full-height column. They scroll when there are more than fit.
-    private var column: some View {
+    private func column(adjusts: Bool, total: CGFloat) -> some View {
         VStack(spacing: 0) {
+            if adjusts {
+                header(total: total)
+                Rectangle().fill(Theme.line).frame(height: 1)
+            }
             ViewThatFits(in: .vertical) {
                 side
                 ScrollView { side.fixedSize(horizontal: false, vertical: true) }
@@ -963,6 +1012,83 @@ struct WorkLayout<Main: View, Side: View, Footer: View>: View {
         }
         .background(Color.white)
     }
+
+    /// The column's top bar. Dragging it across the middle of the screen moves the column to that side, which is
+    /// the same choice as the drawing hand in Settings.
+    private func header(total: CGFloat) -> some View {
+        let rail = settings.panelWidth == .rail
+        return HStack(spacing: 6) {
+            PanelGrip()
+                .accessibilityElement()
+                .accessibilityLabel("Move the panel to the other side")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { settings.setLeftHanded(!settings.leftHanded) }
+            if !rail {
+                Spacer(minLength: 0)
+                Button { settings.setPanelWidth(.rail) } label: { Text("Fold").fixedSize() }
+                    .buttonStyle(FlatButtonStyle(height: 32, fontSize: 13))
+                    .accessibilityLabel("Fold the panel to a narrow rail")
+                if let onFullScreen {
+                    Button { onFullScreen() } label: { Text(isFullScreen ? "Back" : "Full screen").fixedSize() }
+                        .buttonStyle(FlatButtonStyle(kind: isFullScreen ? .dark : .plain, height: 32, fontSize: 13))
+                        .accessibilityLabel(isFullScreen ? "Back to normal: show the tabs and the strip again" : "Full screen: hide the tabs and the strip")
+                }
+            }
+        }
+        .padding(.horizontal, rail ? 0 : 8)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(Color.white)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 8, coordinateSpace: .named(WorkLayoutSpace.name))
+                .onChanged { dropLeft = $0.location.x < total / 2 }
+                .onEnded { value in
+                    let left = value.location.x < total / 2
+                    dropLeft = nil
+                    if left != settings.leftHanded { settings.setLeftHanded(left) }
+                }
+        )
+    }
+
+    /// The line between the page and the column. On an adjustable column it is also a handle: dragging it snaps
+    /// the column to the nearest of its widths.
+    @ViewBuilder private func edge(adjusts: Bool, total: CGFloat) -> some View {
+        if adjusts {
+            Rectangle().fill(Theme.line).frame(width: 1)
+                .overlay {
+                    // Wider than it looks, so a finger finds it.
+                    Color.white.opacity(0.001)
+                        .frame(width: 24)
+                        .overlay(RoundedRectangle(cornerRadius: 1).fill(Theme.lineStrong).frame(width: 5, height: 48))
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 3, coordinateSpace: .named(WorkLayoutSpace.name))
+                                .onChanged { value in
+                                    let wanted = settings.leftHanded ? value.location.x : total - value.location.x
+                                    if let nearest = PanelWidth.allCases.min(by: { abs($0.points - wanted) < abs($1.points - wanted) }) {
+                                        settings.setPanelWidth(nearest)
+                                    }
+                                }
+                        )
+                        .accessibilityElement()
+                        .accessibilityLabel("Panel width")
+                        .accessibilityValue(settings.panelWidth.label)
+                        .accessibilityAdjustableAction { direction in
+                            let all = PanelWidth.allCases
+                            guard let now = all.firstIndex(of: settings.panelWidth) else { return }
+                            let next = direction == .increment ? min(now + 1, all.count - 1) : max(now - 1, 0)
+                            settings.setPanelWidth(all[next])
+                        }
+                }
+                .zIndex(1)
+        } else {
+            Divider()
+        }
+    }
+}
+
+enum WorkLayoutSpace {
+    static let name = "work layout"
 }
 
 extension WorkLayout where Footer == EmptyView {
@@ -975,6 +1101,8 @@ extension WorkLayout where Footer == EmptyView {
 struct VoiceControls: View {
     var editor: EditorModel
     var recordHeight: CGFloat = 96
+    /// Closer together and with lower effect buttons, for the side panel that also holds the tools.
+    var compact = false
     @State private var confirmDelete = false
 
     private var recordLabel: String {
@@ -985,7 +1113,7 @@ struct VoiceControls: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: compact ? 8 : 12) {
             Button {
                 Task { await editor.toggleRecording() }
             } label: {
@@ -1025,16 +1153,16 @@ struct VoiceControls: View {
                             Button("Keep it", role: .cancel) {}
                         }
                 }
-                HStack(spacing: 8) {
-                    Button("Trim silence") { editor.trimVoice() }
+                FitRow(spacing: 8) {
+                    Button { editor.trimVoice() } label: { Text("Trim silence").fixedSize() }
                         .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     if editor.canUndoTrim {
-                        Button("Take as recorded") { editor.undoTrim() }
+                        Button { editor.undoTrim() } label: { Text("Take as recorded").fixedSize() }
                             .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     }
                 }
                 .disabled(editor.recorder.isRecording)
-                HStack(spacing: 8) {
+                FitRow(spacing: 8) {
                     Button { editor.shortenVoice(atStart: true) } label: { Text("Start: cut 0.1 s").fixedSize() }
                         .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                         .accessibilityLabel("Cut a tenth of a second off the start of the take")
@@ -1047,11 +1175,11 @@ struct VoiceControls: View {
                     .buttonStyle(FlatButtonStyle(height: 44, fontSize: 15, fill: true))
                     .disabled(editor.recorder.isRecording)
                 // These make a new take of another length, so they sit with the cuts and "Undo trim" takes them back.
-                HStack(spacing: 8) {
-                    Button { editor.remakeVoice(speed: 0.8) } label: { Text("Slower") }
+                FitRow(spacing: 8) {
+                    Button { editor.remakeVoice(speed: 0.8) } label: { Text("Slower").fixedSize() }
                         .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                         .accessibilityLabel("Make the take slower at the same pitch")
-                    Button { editor.remakeVoice(speed: 1.25) } label: { Text("Faster") }
+                    Button { editor.remakeVoice(speed: 1.25) } label: { Text("Faster").fixedSize() }
                         .buttonStyle(FlatButtonStyle(height: 44, fontSize: 14, fill: true))
                         .accessibilityLabel("Make the take faster at the same pitch")
                     Button { editor.remakeVoice(backwards: true) } label: { Text("Backwards").fixedSize() }
@@ -1065,10 +1193,10 @@ struct VoiceControls: View {
             HStack(spacing: 6) {
                 ForEach(VoiceEffect.allCases, id: \.self) { effect in
                     Button(effect.label) { editor.setEffect(effect) }
-                        .buttonStyle(FlatButtonStyle(kind: editor.currentPanel.voiceEffect == effect ? .dark : .plain, fill: true))
+                        .buttonStyle(FlatButtonStyle(kind: editor.currentPanel.voiceEffect == effect ? .dark : .plain, height: compact ? 38 : 44, fontSize: compact ? 14 : 15, fill: true))
                 }
             }
-            VoiceRoomControls(editor: editor)
+            VoiceRoomControls(editor: editor, fontSize: compact ? 14 : 15)
         }
     }
 }
@@ -1093,7 +1221,8 @@ struct VoiceRoomControls: View {
             SectionLabel("Room")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                 ForEach(VoiceRoom.allCases, id: \.self) { room in
-                    Button { editor.setRoom(room) } label: { Text(room.label).fixedSize() }
+                    // In the narrow panel a cell is 103 pt, and the longest name gets a little smaller to stay whole.
+                    Button { editor.setRoom(room) } label: { Text(room.label).fixedSize(horizontal: fontSize >= 15, vertical: false) }
                         .buttonStyle(FlatButtonStyle(kind: editor.currentPanel.voiceRoom == room ? .dark : .plain, height: 44, fontSize: fontSize, fill: true))
                 }
             }

@@ -22,6 +22,7 @@
 		84FD0EDB628B94163C943936 /* EditorModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 391400C6A0B65EAAB34530EA /* EditorModel.swift */; };
 		873648AAC3D940BC7FD4A95A /* ScriptAndCardsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4017AAAAC6D5D078AA6C20D5 /* ScriptAndCardsViews.swift */; };
 		8D786273628CBB7209334151 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 608B64BC6CF82656E8716F0B /* AppModel.swift */; };
+		8F0A89397942816CE3F41BCC /* ToolPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 699B9E6C4E6AFD2F71C251B6 /* ToolPanel.swift */; };
 		92FFC75E7AD57A5C0F684952 /* ExportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9C7450F6D31245F3D56DE5F /* ExportViews.swift */; };
 		9D321795E160093F45BA4DC5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 27A785D55D012511ADE7B7E5 /* PrivacyInfo.xcprivacy */; };
 		A4278D09DD535D856F025C58 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DECD27B95B6029C7DD5DE559 /* Assets.xcassets */; };
@@ -58,6 +59,7 @@
 		55AE179981BA93D66EE691FB /* SyncModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncModel.swift; sourceTree = "<group>"; };
 		608B64BC6CF82656E8716F0B /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		64C63F42ED492C930DE94BA0 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		699B9E6C4E6AFD2F71C251B6 /* ToolPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolPanel.swift; sourceTree = "<group>"; };
 		727612B01C27B45575B291FB /* ExportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportView.swift; sourceTree = "<group>"; };
 		8B3D1D151D45B2242C0967FB /* Layers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Layers.swift; sourceTree = "<group>"; };
 		92649CAD190FA9B4512D631E /* StoryboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryboardView.swift; sourceTree = "<group>"; };
@@ -135,6 +137,7 @@
 				55AE179981BA93D66EE691FB /* SyncModel.swift */,
 				F1EFB5DC50448E8D62655553 /* Theme.swift */,
 				B2402D1430EFFAA95474E078 /* TimelinePlayer.swift */,
+				699B9E6C4E6AFD2F71C251B6 /* ToolPanel.swift */,
 				C67CFAF5EDE8BCB2C300DEE5 /* Voice.swift */,
 				655ED60421AF3EC4CBDB5829 /* .claude */,
 				D7924E8949F5E778188B2F31 /* Fonts */,
@@ -272,6 +275,7 @@
 				B3196BFA15A813CE7BCB927E /* SyncModel.swift in Sources */,
 				F21D479925A882886D7118BB /* Theme.swift in Sources */,
 				62AE89D66F7D9AAF97E3679B /* TimelinePlayer.swift in Sources */,
+				8F0A89397942816CE3F41BCC /* ToolPanel.swift in Sources */,
 				C1A0AC2C513D9766460BF8AB /* Voice.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -285,7 +289,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 22;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = DrawStory;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -301,7 +305,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.16.0;
+				MARKETING_VERSION = 0.17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.drawstory.app;
 				PRODUCT_NAME = DrawStory;
 				SDKROOT = iphoneos;
@@ -436,7 +440,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 22;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = DrawStory;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -452,7 +456,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.16.0;
+				MARKETING_VERSION = 0.17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.drawstory.app;
 				PRODUCT_NAME = DrawStory;
 				SDKROOT = iphoneos;

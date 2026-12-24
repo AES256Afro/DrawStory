@@ -28,6 +28,10 @@ final class AppSettings {
     /// Pressing the Pencil harder changes the mark. Off: a paint brush paints as if pressed fully and a line
     /// brush leaves one even width.
     private(set) var pencilPressure: Bool
+    /// How wide the column of tools and controls beside the page is in Quick and Draw, and the width it opens
+    /// to again from the rail.
+    private(set) var panelWidth: PanelWidth
+    private(set) var panelOpenWidth: PanelWidth
     /// How much pressing changes a paint brush's mark, 1 as the brushes come, and how firmly this hand presses.
     private(set) var pencilStrength: Double
     private(set) var pencilHand: PencilHand
@@ -45,6 +49,9 @@ final class AppSettings {
         pencilDoubleTap = PencilAction(rawValue: defaults.string(forKey: "settings.pencilDoubleTap") ?? "") ?? .undo
         pencilSqueeze = PencilAction(rawValue: defaults.string(forKey: "settings.pencilSqueeze") ?? "") ?? .eraser
         pencilPressure = AppSettings.pencilPressureIsOn
+        panelWidth = PanelWidth(rawValue: defaults.string(forKey: "settings.panelWidth") ?? "") ?? .narrow
+        let open = PanelWidth(rawValue: defaults.string(forKey: "settings.panelOpenWidth") ?? "") ?? .narrow
+        panelOpenWidth = open == .rail ? .narrow : open
         pencilStrength = AppSettings.kept(defaults.object(forKey: "settings.pencilStrength") as? Double ?? 1)
         pencilHand = PencilHand(rawValue: defaults.string(forKey: "settings.pencilHand") ?? "") ?? .normal
     }
@@ -57,6 +64,21 @@ final class AppSettings {
     private static func kept(_ strength: Double) -> Double {
         guard strength.isFinite else { return 1 }
         return min(max((strength * 4).rounded() / 4, PencilPressure.strengths.lowerBound), PencilPressure.strengths.upperBound)
+    }
+
+    func setPanelWidth(_ width: PanelWidth) {
+        guard width != panelWidth else { return }
+        panelWidth = width
+        UserDefaults.standard.set(width.rawValue, forKey: "settings.panelWidth")
+        if width != .rail {
+            panelOpenWidth = width
+            UserDefaults.standard.set(width.rawValue, forKey: "settings.panelOpenWidth")
+        }
+    }
+
+    /// Back from the rail to the width the panel had before it was folded.
+    func openPanel() {
+        setPanelWidth(panelOpenWidth)
     }
 
     func setPencilPressure(_ on: Bool) {
@@ -313,6 +335,27 @@ final class LibraryModel {
         }
         loadActionsAndCast()
         return result
+    }
+}
+
+/// The widths the column beside the page snaps to in Quick and Draw. The rail holds one short word a button.
+enum PanelWidth: String, CaseIterable {
+    case rail, narrow, wide
+
+    var points: CGFloat {
+        switch self {
+        case .rail: return 76
+        case .narrow: return 240
+        case .wide: return 300
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .rail: return "Rail"
+        case .narrow: return "Narrow"
+        case .wide: return "Wide"
+        }
     }
 }
 
