@@ -123,8 +123,22 @@ struct StoryboardView: View {
                     }
                 }
             }
-            Button("Add scene") { chosenScene = editor.addScene() }
-                .buttonStyle(FlatButtonStyle(fill: true))
+            // The layouts a project can start with are here too, so one story can hold shots, frames and pages of words.
+            Menu {
+                Button("Empty scene") { chosenScene = editor.addScene() }
+                Section("Or with panels laid out") {
+                    ForEach(ProjectTemplate.sceneLayouts, id: \.self) { layout in
+                        Button { chosenScene = editor.addScene(layout: layout) } label: {
+                            Text(layout.name)
+                            Text(layout.detail)
+                        }
+                    }
+                }
+            } label: {
+                Text("Add scene")
+            }
+            .buttonStyle(FlatButtonStyle(fill: true))
+            .accessibilityLabel("Add scene: empty, or with panels laid out")
             SectionLabel("More screens").padding(.top, 6)
             Button("Script") { editor.tab = .script }
                 .buttonStyle(FlatButtonStyle(fill: true))

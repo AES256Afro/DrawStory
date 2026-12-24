@@ -2078,12 +2078,18 @@ final class EditorModel: Identifiable {
 
     /// Adds a scene with one empty panel and returns the scene's id.
     @discardableResult
-    func addScene() -> UUID? {
+    func addScene(layout: ProjectTemplate? = nil) -> UUID? {
         stopAudio()
         saveNow()
-        selected = project.addScene()
+        selected = layout.map { project.addScene(layout: $0) } ?? project.addScene()
         selectedFrame = 0
         persist()
+        // A layout's panels are empty but not all white: a dark page shows black on its card from the start.
+        for panel in project.panels where panel.sceneID == project.panels[selected].sceneID {
+            for frame in panel.frames {
+                thumbnails[frame.id] = makeThumbnail(for: frame)
+            }
+        }
         loadCurrent()
         return currentPanel.sceneID
     }

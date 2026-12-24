@@ -98,6 +98,8 @@
 
 **How long does a panel without a voice show?** Two seconds until you change it: "Show shorter" and "Show longer" in Draw, or "More" on its Storyboard card. Once the panel has a voice it lasts as long as the voice.
 
+**I started with a layout such as "Four shots". Is the project limited to that?** No. A layout only makes the first panels and says on each what the picture is. Add panels, delete them, change every one. To use another layout in the same project, go to Storyboard and choose "Add scene": it offers an empty scene and the layouts Four shots, Four panels, Frames, Dark pages and Camera frames. The tall page is the one thing chosen for the whole project, because it sets the page's shape.
+
 **Can I copy or rename a project?** On Start, "Copy" and "Rename" on the project's card.
 
 **What are the lines over my page?** Guides, chosen in Settings: thirds, or the parts a phone app covers on a short. They are never in a picture or a video. "None" turns them off.

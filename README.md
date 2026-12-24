@@ -4,7 +4,7 @@ iPad app for making short drawn stories: draw a panel, record a voice for it, go
 
 A story here is a run of shots, as in a comic. Each panel is its own picture: a wide scene, a close-up of a face, two people talking, a screen with nothing but words. Nothing has to move and nothing needs a speech bubble. A panel can be a drawing, a picture with a drawing on top, or a few frames that change. The video can be the picture alone, or a square or tall short with the picture in the middle, a headline above it and the spoken line under it one word at a time.
 
-Version 0.14.0 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
+Version 0.14.1 has five tabs: Quick, Storyboard, Draw, "Play and mix" (called Mix up to 0.8.0) and Export. Script, the title and end cards and Staging open from Storyboard. Staging also opens from Quick and Draw ("Text and bubbles"). The library opens from Quick, Draw, Play and mix and Storyboard.
 
 ## Two samples
 
@@ -16,14 +16,14 @@ Start has two sample stories under "Or open a sample and take it apart". Each is
 
 ## Screenshots
 
-Taken in the iPad Pro 11-inch simulator with a four-panel sample project. The pictures of Quick, Draw, the brushes, the layers, Select and the zoom were taken before 0.13.0: their tool bar lacks the row of paint brushes, Fill and "Brush settings", and they have no line of help under the tabs. The Start screen, the export notice and the four pictures under "New in 0.13.0" are current. The sample's voices and sounds are recordings of a silent room. The pictures of the text screen, the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The nine pictures of whole screens (Start, Quick, Storyboard, Draw, Staging, Library, Export and the export notice) are from 0.9.0, the two of "Play and mix" from 0.10.0, and the one of Select and the faint frames from 0.11.0. None shows the "Full screen" button, the Sound choices or the room settings of 0.12.0. The pictures of single features further down (the short, the text screen, the fade, the close-up, the brushes, the layers, the storyboard sheet, sync) are from 0.8.0 or earlier, with smaller type and the fourth tab still called Mix. Every picture of Quick and Draw older than 0.11.0 shows the tool bar before it had Line, Box, Oval and "More colors".
+Taken in the iPad Pro 11-inch simulator with a four-panel sample project, "Kite day". Every picture of a screen is from 0.13.0, except the two that show Start (the Start screen and sync): those are from 0.14.1, in which "New project" has its Empty project card and its six layouts. The sample's voices and sounds are recordings of a silent room. The pictures of the fade and the close-up show the sample with a fifth panel added for them. The brushes and layers pictures show a scratch project. The top bar reads "saved" with the time once a project has been changed in a visit, so some pictures have it and some do not; that time is the Mac's clock, not the 9:41 of the status bar. Four pictures further down are files the app wrote, not screens, and are the ones 0.8.0 wrote: the two square video frames (the short and the text screen), the storyboard sheet and the sample's GIF.
 
 | | |
 |---|---|
-| ![Start screen with seven kinds of project under the question What are you making, two sample stories and the settings](docs/screenshots/start.png)<br>Start: what to make, samples, projects, settings, backups | ![Quick screen with a drawing, the row of brushes, the panel strip and the Record voice button](docs/screenshots/quick.png)<br>Quick: draw a panel with seven brushes, record its voice, next panel |
-| ![Storyboard screen with four panel cards showing a narration box, a thought bubble, a shout and a speech bubble](docs/screenshots/storyboard.png)<br>Storyboard: scenes, panel text, a voice per panel, drag to reorder, a background per scene | ![Draw screen with a strip of three frames, the layers and the loop control](docs/screenshots/draw.png)<br>Draw: several frames in one panel, layers on a frame, and which frames loop |
-| ![Play and mix screen with tracks for panels, voices, sounds and music](docs/screenshots/mix.png)<br>Play and mix: sounds, music, pan, zoom and close-up | ![Staging screen with a tilted shout bubble, the buttons to paste or pick a picture, and the controls for a bubble's kind, colors and tilt](docs/screenshots/staging.png)<br>Staging: pictures and stamps as movable pieces, and bubbles in six kinds with colors, tilt and a choice of typefaces |
-| ![Library screen with two stamps, one sound, earlier versions of a frame and the trash](docs/screenshots/library.png)<br>Library: stamps, sounds, earlier versions of a frame, the trash | ![Export screen with the destinations, the five shapes of the video with Square with bands chosen, a headline and the caption choices](docs/screenshots/export.png)<br>Export: Files, YouTube, Discord, Bluesky, the video's shape, a headline, captions, GIF, picture, subtitles, storyboard sheet |
+| ![Start screen with New project at the top: a large Empty project card, six layouts under the label Or lay out the first panels (Four shots, Four panels, Frames, Tall page, Dark pages, Camera frames), the two sample stories at the bottom edge, and the settings](docs/screenshots/start.png)<br>Start: an empty project or a layout of first panels, samples, projects, settings, backups | ![Quick screen with a line of help under the tabs, four rows of tools (the line brushes, the paint brushes, the tools with Fill and Full screen, the colors with More colors and Brush settings), a drawing, the panel strip and the Record voice button](docs/screenshots/quick.png)<br>Quick: draw a panel with seven line brushes and six paint brushes, record its voice, next panel |
+| ![Storyboard screen with four panel cards showing a narration box, a thought bubble, a shout and a speech bubble](docs/screenshots/storyboard.png)<br>Storyboard: scenes, panel text, a voice per panel, drag to reorder, a background per scene | ![Draw screen on the second of three frames, with the frame strip, Make it draw itself, the choice of how many frames before show faintly, and the buttons to add a line layer or a paint layer](docs/screenshots/draw.png)<br>Draw: several frames in one panel, the frames before and after shown faintly, line and paint layers on a frame, and which frames loop |
+| ![Play and mix screen with a time ruler and tracks for panels, voices, sounds and music, and in the side column the voice's sound, bass, treble, distance and room](docs/screenshots/mix.png)<br>Play and mix: voices, sounds, music, pan, zoom and close-up | ![Staging screen with a tilted shout bubble picked, a dashed frame around the part the panel's zoom ends on, the buttons for six kinds of words, Line in a bubble and four words that jump out, the buttons to paste or pick a picture, and the controls for a bubble's kind, colors and tilt](docs/screenshots/staging.png)<br>Staging: pictures and stamps as movable pieces, and bubbles in six kinds with colors, tilt and a choice of typefaces |
+| ![Library screen with two stamps, the Actions and Cast sections, earlier versions of a frame and the trash](docs/screenshots/library.png)<br>Library: stamps, actions, characters, sounds, earlier versions of a frame, the trash | ![Export screen with the destinations, the five shapes of the video with Square with bands chosen, a headline, and on the right the folder for exported files and the saved video's size](docs/screenshots/export.png)<br>Export: Files, YouTube, Discord, Bluesky, the video's shape, a headline, captions, GIF, picture, subtitles, storyboard sheet |
 
 The playhead in "Play and mix": dragged to 0:05.8, the picture shows the video at that moment, here a square short with its headline and the caption's word.
 
@@ -37,29 +37,29 @@ A frame of the sample exported as a square short ("Square, with bands"): the hea
 
 ![A square video frame: a headline in white capitals on a black band, a drawing of a kid flying a kite in the middle, and the single word PERFECT in white capitals on a black band below](docs/screenshots/short.png)
 
-A text screen in a square short with bands: a panel with a black page, white words from Staging and a line in white ink. Under it, the Play and mix screen of that panel with "Fade out to black at the end" ticked.
+A text screen in a square short with bands: a panel with a black page, white words from Staging and a line in white ink. Under it, the Play and mix screen of such a panel with "Fade out to black at the end" ticked.
 
 ![A black square video frame: the headline in white capitals on top, the words Three hours later in white in the middle and a white wavy line under them](docs/screenshots/textscreen.png)
 
-![Play and mix screen: a black panel picture with white words, and in the side column the pan, zoom and close-up choices and two fade checkboxes, the second ticked](docs/screenshots/fade.png)
+![Play and mix screen: a black panel picture with white words and a thin wavy line, and in the side column, under Fade and dissolve, three checkboxes of which the third, Fade out to black at the end, is ticked](docs/screenshots/fade.png)
 
 A wide panel and a copy of it set to "Close-up": panel 1.4 is the same drawing, shown from close. Below it, the Play and mix screen where the close part is placed: here a zoom that ends on the kid (the dashed frame).
 
 ![Storyboard with five panel cards; the fourth shows the kid of the third panel from close](docs/screenshots/shots.png)
 
-![Play and mix screen: the panel's picture with a solid frame around the whole of it marked Start and a dashed frame around the kid marked End, and buttons Closer, Wider, Left, Right, Up and Down](docs/screenshots/zoom.png)
+![Play and mix screen: the panel's picture with a solid frame around the whole of it marked Start and a dashed frame around the kid marked End, the buttons Closer, Wider, Left, Right, Up and Down, and under them when the move starts and ends](docs/screenshots/zoom.png)
 
 Select in Draw: the kite is picked and has been moved, with a square on each corner to resize it and a round handle to turn it. The frame before and the frame after show faintly where the kite was. Three colors picked for this project stand after the six standard inks.
 
 ![Draw screen with the Select tool chosen: a red kite inside a dashed box with four square corner handles and a round handle below it, a faint kite beside it where the other frames have it, a bar reading 1 line picked with the buttons Flip, Copy, Delete and Let go, and in the side column the choices None, 1, 2, 3 for frames before and Hide the frame after](docs/screenshots/select.png)
 
-The seven brushes, one stroke each, from the top: pen, pencil, marker, crayon, watercolor, fountain pen, fine line.
+The seven line brushes, one stroke each at the thick size, from the top: pen, pencil, marker, crayon, watercolor, fountain pen, fine line. The paint brushes are in the picture under "New in 0.13.0".
 
-![Quick screen with seven strokes, one drawn with each brush](docs/screenshots/brushes.png)
+![Quick screen with seven strokes, one drawn with each line brush, under the four rows of tools](docs/screenshots/brushes.png)
 
-A frame with two layers: rough pencil lines on the lower one, clean pen lines on the one above.
+A frame with two layers: rough pencil lines on the lower one, clean lines from Box, Line and the pen on the one above.
 
-![Draw screen with a house drawn twice, rough blue pencil lines under clean black lines, and the list of the frame's two layers](docs/screenshots/layers.png)
+![Draw screen with a house drawn twice, rough blue pencil lines under clean black lines, and the list of the frame's two line layers with the upper one open](docs/screenshots/layers.png)
 
 The storyboard sheet of the sample project, as the app wrote it (a PDF; this is its page as a picture):
 
@@ -68,6 +68,15 @@ The storyboard sheet of the sample project, as the app wrote it (a PDF; this is 
 The sample project as the app's own GIF export wrote it (480 pixels wide, no sound):
 
 ![The sample project as an animated GIF: a kid flies a kite on a hill, the wind picks up, the kite carries the kid away, with a yellow narration box, a thought bubble, a tilted shout and a speech bubble](docs/screenshots/kite-day.gif)
+
+## New in 0.14.1
+
+- "New project" on Start leads with "Empty project" (one page, anything goes). Under it are six layouts that set out the first panels: Four shots (wide, close, close, wide), Four panels, Frames (one panel that moves), Tall page (9:16 for a phone, five panels), Dark pages (white words on black) and Camera frames (a photo per frame). They are named for what they lay out and not for a kind of story, because a project can hold all of them: "Add scene" in Storyboard offers the same layouts, apart from the tall page, whose shape belongs to the whole project. Each panel a layout makes carries a line that says what the picture is, shown on the empty page and in Storyboard until the panel is drawn on.
+- A scene added with the "Dark pages" layout shows black cards in Storyboard from the start. They were white until each panel had been opened.
+- The Backups text on Start counts the library's actions and characters next to its stamps and sounds. A library backup has held all four since 0.13.0; the text named two.
+- The pictures in this README and in `docs/store` are retaken: 23 of them, from 0.13.0 and 0.14.1.
+
+Nothing else changed: project files are still format 11 and the sync folder is still format 2. Checked in the iPad Pro 11-inch simulator: the Start screen, a "Four shots" project, the "Add scene" menu and a "Dark pages" scene. The sync of actions and characters was run by hand a second time on this build, against a second device on the Mac, and "Lay over panel" and "Add its frames here" were used on an action that came in by sync. Not checked: the layouts on a real iPad, sync between two real iPads.
 
 ## New in 0.14.0
 
@@ -123,7 +132,7 @@ Voices.
 
 Start and everyday use.
 
-- "What are you making?" has seven kinds of project: A conversation, A comic panel by panel, A drawing that moves, A 15-second short, Words on screens, Stop motion with the camera, Just draw. Each panel of a new project carries a line that says what goes there, shown on the empty page and in Storyboard until the panel is drawn on.
+- "What are you making?" on Start had seven kinds of project in 0.13.0. Version 0.14.1 replaced them with an empty project and six layouts; see [New in 0.14.1](#new-in-0141). Each panel of a new project carries a line that says what the picture is, shown on the empty page and in Storyboard until the panel is drawn on.
 - One line under the tabs says what the open screen is for. Settings turns it off.
 - A project on Start can be copied and renamed, and a search field shows once there are more than six.
 - The top bar says when the project was last saved.
@@ -140,17 +149,17 @@ Not checked or not built in 0.13.0:
 - Paint cannot be used on a scene's background.
 - Not built: captions timed to each spoken word, several panels picked at once in Storyboard, a dark look for the controls, "Export again as last time". The iPad has no motor for a tap you can feel, so a recording's start and stop have none.
 
-## What 0.14.0 does
+## What 0.14.1 does
 
 Start:
 
-- Seven kinds of project under "What are you making?": A conversation (four panels), A comic panel by panel (four panels), A drawing that moves (one panel for frames), A 15-second short (1080 x 1920, five panels of 3 seconds), Words on screens (three black pages), Stop motion with the camera (8 steps a second), Just draw (one wide panel). A kind sets the shape, the number of panels, the timing and a line on each panel that says what goes there; all of it can be changed afterwards.
+- "New project": Empty project (one wide panel), then six layouts. Four shots and Four panels make four panels, Frames one panel for frames, Tall page five panels of 3 seconds at 1080 x 1920, Dark pages three black pages of 3 seconds, Camera frames one panel at 8 steps a second. A layout sets the shape, the number of panels, the timing and a line on each panel that says what the picture is; all of it can be changed afterwards, and "Add scene" in Storyboard adds any layout but the tall page to a project as a new scene.
 - Two sample stories, each made as a new project when it is opened.
 - Settings for every project on the iPad: drawing hand (left-handed puts the controls on the left of Quick, Draw, "Play and mix" and Staging), two-finger tap to undo and three-finger tap to redo, "Only the Apple Pencil draws", a count of 3, 2, 1 before a voice recording, and noise reduction for voices.
 - The same settings open from the Settings button in a project's top bar, so the drawing hand or the noise setting can be changed without leaving the project.
 - Type and buttons: notes are 14 points, labels and buttons 15 to 16, and every button is at least 44 points high. Type follows the iPad's text size setting up to 1.2 times its set size; past that the fixed columns would break. A button label a few points too wide gets a little smaller before it is cut off.
 - Sync: pick one folder in the Files app and the app keeps the projects and the library on the iPad and in that folder the same. See [Sync](#sync).
-- Backups: "Back up" on a project copies its whole folder to a place picked in the Files app (iCloud Drive, another app's storage such as Google Drive when that app offers folders there, a server added in Files). "Open a backup" brings such a folder back as a project and never replaces one that is already there. A backup is plain files, readable without the app, and it carries the project's trash. "Back up the library" does the same for the stamps and sounds shared by all projects; opening that folder adds the stamps and sounds that are not on the iPad yet.
+- Backups: "Back up" on a project copies its whole folder to a place picked in the Files app (iCloud Drive, another app's storage such as Google Drive when that app offers folders there, a server added in Files). "Open a backup" brings such a folder back as a project and never replaces one that is already there. A backup is plain files, readable without the app, and it carries the project's trash. "Back up the library" does the same for the stamps, sounds, actions and characters shared by all projects; opening that folder adds the ones that are not on the iPad yet.
 
 Quick:
 
@@ -273,7 +282,7 @@ Export:
 
 ## Sync
 
-![Start screen with the sync line next to the project list and the Sync section in the settings](docs/screenshots/sync.png)
+![Start screen, scrolled to the project list, with the sync line next to it and the Sync section in the settings](docs/screenshots/sync.png)
 
 "Choose a sync folder" on the Start screen takes one folder picked in the Files app. From then on the app keeps this iPad's projects and library and that folder the same. A second iPad that picks the same folder ends up with the same projects. Nothing is sent anywhere else, and no account is asked for in the app: the folder's own service (iCloud Drive, another app's storage, a server) moves the files.
 
@@ -370,7 +379,7 @@ Exports/<title> <date> <time>.mp4                 also .gif, .png and .srt
 
 A panel's first frame has the panel's own id.
 
-A project file written by an older version opens in 0.14.0. Once saved by 0.13.0 or 0.14.0 it is format 11. Version 0.12.0 wrote format 10 and does not know paint layers, actions, characters, speakers, words that jump out, timed moves or a voice's bass, treble and distance. Version 0.11.0 wrote format 9 and does not know a voice's sound or its room settings. Version 0.10.0 wrote format 8 and does not know the colors picked for a project. Version 0.9.0 wrote format 7 and does not know a voice's volume or a dissolve. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
+A project file written by an older version opens in 0.14.1. Once saved by 0.13.0 or later it is format 11. Version 0.12.0 wrote format 10 and does not know paint layers, actions, characters, speakers, words that jump out, timed moves or a voice's bass, treble and distance. Version 0.11.0 wrote format 9 and does not know a voice's sound or its room settings. Version 0.10.0 wrote format 8 and does not know the colors picked for a project. Version 0.9.0 wrote format 7 and does not know a voice's volume or a dissolve. Version 0.8.0 wrote format 6 and does not know a voice's room or its clean-up. Versions 0.6.0 and 0.7.0 wrote format 5 and do not know the bubble kinds, typefaces, loops, talking cut-outs, scene backgrounds or the saved tall cut. An older version treats a project of a later format as made by a newer version: sync leaves it alone on both sides and says so, and "Open a backup" refuses it. Update the app on every iPad that shares a sync folder before using these in a shared project.
 
 ## Build and test
 

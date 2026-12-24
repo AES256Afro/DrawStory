@@ -470,6 +470,28 @@ final class StoryPartsTests: XCTestCase {
         XCTAssertTrue(ProjectTemplate.blank.make(title: "B").panels.allSatisfy { $0.hint.isEmpty })
     }
 
+    func testALayoutCanStartASceneInsideAProject() {
+        var project = StoryProject(title: "Mixed")
+        let first = project.addScene(layout: .words)
+        XCTAssertEqual(first, 1)
+        XCTAssertEqual(project.scenes.count, 2)
+        let added = Array(project.panels[first...])
+        XCTAssertEqual(added.count, 3)
+        XCTAssertTrue(added.allSatisfy { $0.blackPage && $0.sceneID == project.scenes[1].id && $0.stillDuration == 3 })
+        XCTAssertEqual(added.map(\.hint), ProjectTemplate.words.hints)
+        XCTAssertFalse(project.panels[0].blackPage, "the scene before is left as it was")
+        project.addScene(title: "On the hill", layout: .talk)
+        XCTAssertEqual(project.panels.count, 8)
+        XCTAssertEqual(project.scenes.last?.title, "On the hill")
+        project.normalize()
+        XCTAssertEqual(project.panels.count, 8)
+
+        XCTAssertFalse(ProjectTemplate.sceneLayouts.contains(.tallShort), "a page's shape belongs to the whole project")
+        XCTAssertFalse(ProjectTemplate.sceneLayouts.contains(.blank))
+        XCTAssertEqual(ProjectTemplate.allCases.first, .blank, "the empty project leads")
+        XCTAssertEqual(Set(ProjectTemplate.allCases.map(\.name)).count, ProjectTemplate.allCases.count)
+    }
+
     func testAProjectCanBeMadeASecondTimeWithEveryFile() throws {
         let store = ProjectStore(root: root)
         var project = StoryProject(title: "Kite day")

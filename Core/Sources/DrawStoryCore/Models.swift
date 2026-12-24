@@ -1253,6 +1253,17 @@ public extension StoryProject {
         return first
     }
 
+    /// Adds a scene at the end that starts with a layout's panels, so one story can hold shots, frames and
+    /// pages of words. Returns the position of its first panel.
+    @discardableResult
+    mutating func addScene(title: String? = nil, layout: ProjectTemplate) -> Int {
+        let scene = StoryScene(title: title ?? "Scene \(scenes.count + 1)")
+        scenes.append(scene)
+        let first = panels.count
+        panels.append(contentsOf: layout.panels(sceneID: scene.id))
+        return first
+    }
+
     /// Adds an empty panel at the end of the scene. Returns its position.
     @discardableResult
     mutating func addPanel(inScene scene: UUID) -> Int {
@@ -1346,75 +1357,85 @@ public enum ScriptText {
 
 /// A starting point for a new project. It only sets the shape, the panel count and the timing; all of it can be changed later.
 public enum ProjectTemplate: String, CaseIterable, Sendable {
-    case talk, fourPanels, loop, tallShort, words, stopMotion, blank
+    // The empty project leads. The others are named for what they lay out, not for a kind of story: a name such
+    // as "A conversation" read as a limit on what the project could be.
+    case blank, talk, fourPanels, loop, tallShort, words, stopMotion
 
     public var name: String {
         switch self {
-        case .talk: return "A conversation"
-        case .fourPanels: return "A comic, panel by panel"
-        case .loop: return "A drawing that moves"
-        case .tallShort: return "A 15-second short"
-        case .words: return "Words on screens"
-        case .stopMotion: return "Stop motion with the camera"
-        case .blank: return "Just draw"
+        case .blank: return "Empty project"
+        case .talk: return "Four shots"
+        case .fourPanels: return "Four panels"
+        case .loop: return "Frames"
+        case .tallShort: return "Tall page"
+        case .words: return "Dark pages"
+        case .stopMotion: return "Camera frames"
         }
     }
 
     public var detail: String {
         switch self {
-        case .talk: return "Four shots: wide, close on one, close on the other, wide"
-        case .fourPanels: return "Four panels, each as long as its voice"
-        case .loop: return "One panel of frames that plays over and over"
-        case .tallShort: return "Tall 9:16, five panels of 3 seconds"
-        case .words: return "Three black screens of white words, no drawing"
-        case .stopMotion: return "Photos as frames, 8 steps a second"
-        case .blank: return "One empty panel, wide"
+        case .blank: return "One page. Anything goes."
+        case .talk: return "Wide, close, close, wide"
+        case .fourPanels: return "One beat on each"
+        case .loop: return "One panel that moves"
+        case .tallShort: return "9:16 for a phone, five panels"
+        case .words: return "White words on black"
+        case .stopMotion: return "A photo per frame"
         }
     }
 
-    /// What each panel of a new project asks for, in order.
+    /// What each panel a layout starts with asks for, in order. They say what the picture is, not what the
+    /// story should do with it.
     public var hints: [String] {
         switch self {
-        case .talk:
-            return ["Wide: the place, with both of them in the picture.", "Close on the first one. Record what they say.", "Close on the other one. Record the answer.", "Wide again: how it ends."]
-        case .fourPanels:
-            return ["Set it up: who and where.", "Something happens.", "It gets worse.", "The punch line."]
-        case .loop:
-            return ["Draw it, then Add frame in Draw and change it a little. Three frames already move."]
-        case .tallShort:
-            return ["The hook: one picture that makes them stay.", "What it is about.", "The turn.", "The pay-off.", "The last picture, and what to do next."]
-        case .words:
-            return ["The first line. Add the words under Text and bubbles.", "The second line.", "The last line."]
-        case .stopMotion:
-            return ["Take the first photo in Draw, move the thing a little, take the next."]
         case .blank:
             return []
+        case .talk:
+            return ["Wide: the whole place.", "Close: one part of it, or one face.", "Close: another part, or the other face.", "Wide again."]
+        case .fourPanels:
+            return ["First beat.", "Second beat.", "Third beat.", "Last beat."]
+        case .loop:
+            return ["Draw, then Add frame in Draw and change it a little. Three frames already move."]
+        case .tallShort:
+            return ["Five panels of 3 seconds. This is the first picture."]
+        case .words:
+            return ["Add the words under Text and bubbles.", "The next words.", "The last words."]
+        case .stopMotion:
+            return ["Take the first photo in Draw, move the thing a little, take the next."]
+        }
+    }
+
+    /// The layouts that can also start a scene inside a project. The tall page is left out, since a page's shape
+    /// belongs to the whole project, and the empty project, since an empty scene is the plain "Add scene".
+    public static let sceneLayouts: [ProjectTemplate] = [.talk, .fourPanels, .loop, .words, .stopMotion]
+
+    /// The panels a layout starts with, each with its hint: for a new project, or with `sceneID` for a new scene.
+    public func panels(sceneID: UUID? = nil) -> [Panel] {
+        let count: Int
+        switch self {
+        case .blank, .loop, .stopMotion: count = 1
+        case .talk, .fourPanels: count = 4
+        case .tallShort: count = 5
+        case .words: count = 3
+        }
+        let said = hints
+        return (0..<count).map { index in
+            var panel = Panel(sceneID: sceneID, stillDuration: self == .tallShort || self == .words ? 3 : Panel.defaultStillDuration)
+            panel.blackPage = self == .words
+            panel.hint = said.indices.contains(index) ? said[index] : ""
+            return panel
         }
     }
 
     public func make(title: String) -> StoryProject {
-        var project: StoryProject
         switch self {
-        case .blank:
-            project = StoryProject(title: title)
-        case .talk, .fourPanels:
-            project = StoryProject(title: title, panels: (0..<4).map { _ in Panel() })
-        case .loop:
-            project = StoryProject(title: title)
         case .tallShort:
-            project = StoryProject(title: title, width: 1080, height: 1920, panels: (0..<5).map { _ in Panel(stillDuration: 3) })
-        case .words:
-            project = StoryProject(title: title, panels: (0..<3).map { _ in
-                var panel = Panel(stillDuration: 3)
-                panel.blackPage = true
-                return panel
-            })
+            return StoryProject(title: title, width: 1080, height: 1920, panels: panels())
         case .stopMotion:
-            project = StoryProject(title: title, framesPerSecond: 8)
+            return StoryProject(title: title, framesPerSecond: 8, panels: panels())
+        case .blank, .talk, .fourPanels, .loop, .words:
+            return StoryProject(title: title, panels: panels())
         }
-        for (index, hint) in hints.enumerated() where project.panels.indices.contains(index) {
-            project.panels[index].hint = hint
-        }
-        return project
     }
 }

@@ -46,15 +46,22 @@ struct StartView: View {
             HStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("What are you making?")
-                            .font(.brand(20, .bold))
-                            .foregroundStyle(Theme.ink)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("New project")
+                                .font(.brand(20, .bold))
+                                .foregroundStyle(Theme.ink)
+                            Text("Start empty, or with the first panels laid out.")
+                                .font(.brand(15))
+                                .foregroundStyle(Theme.mute)
+                        }
+                        emptyProjectCard
+                        SectionLabel("Or lay out the first panels")
                         LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-                            ForEach(ProjectTemplate.allCases, id: \.self) { template in
+                            ForEach(ProjectTemplate.allCases.filter { $0 != .blank }, id: \.self) { template in
                                 templateCard(template)
                             }
                         }
-                        Text("Each one starts a new project with the shape, the number of panels and the timing that fit, and a line on every panel that says what goes there. All of it can be changed later.")
+                        Text("A layout only sets the first panels and says on each what the picture is. A project can hold all of them: in Storyboard, \"Add scene\" offers the same layouts.")
                             .font(.brand(14))
                             .foregroundStyle(Theme.mute)
                             .fixedSize(horizontal: false, vertical: true)
@@ -149,6 +156,40 @@ struct StartView: View {
         }
     }
 
+    /// The open choice comes first and is the largest thing in the list, so the layouts under it read as
+    /// head starts and not as the kinds of story the app can make.
+    private var libraryCounts: String {
+        func count(_ number: Int, _ one: String, _ many: String) -> String { "\(number) \(number == 1 ? one : many)" }
+        let index = app.library.index
+        return "\(count(index.stamps.count, "stamp", "stamps")), \(count(index.sounds.count, "sound", "sounds")), \(count(index.actions.count, "action", "actions")) and \(count(index.cast.count, "character", "characters"))"
+    }
+
+    private var emptyProjectCard: some View {
+        Button { app.newProject(template: .blank) } label: {
+            HStack(spacing: 16) {
+                TemplateDiagram(template: .blank)
+                    .frame(width: 150, height: 92)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ProjectTemplate.blank.name)
+                        .font(.brand(18, .bold))
+                        .foregroundStyle(Theme.ink)
+                    Text(ProjectTemplate.blank.detail)
+                        .font(.brand(15))
+                        .foregroundStyle(Theme.mute)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 614, alignment: .leading)
+            .background(Color.white)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.ink, lineWidth: 2))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("New project: \(ProjectTemplate.blank.name). \(ProjectTemplate.blank.detail)")
+    }
+
     private func templateCard(_ template: ProjectTemplate) -> some View {
         Button { app.newProject(template: template) } label: {
             VStack(alignment: .leading, spacing: 0) {
@@ -204,7 +245,7 @@ struct StartView: View {
                     choosingFolder = true
                 }
                 .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
-                Text(verbatim: "The library is the stamps and sounds shared by all projects: \(app.library.index.stamps.count) \(app.library.index.stamps.count == 1 ? "stamp" : "stamps") and \(app.library.index.sounds.count) \(app.library.index.sounds.count == 1 ? "sound" : "sounds") now. A project backup already holds the stamps and sounds that project uses.")
+                Text(verbatim: "The library is what all projects share: \(libraryCounts) now. A project backup already holds what that project uses.")
                     .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
@@ -213,7 +254,7 @@ struct StartView: View {
                     choosingFolder = true
                 }
                 .buttonStyle(FlatButtonStyle(fontSize: 15, fill: true))
-                Text("Pick the backup's folder. A project backup is added to the projects, a library backup adds its stamps and sounds; nothing here is replaced.")
+                Text("Pick the backup's folder. A project backup is added to the projects, a library backup adds its stamps, sounds, actions and characters; nothing here is replaced.")
                     .font(.brand(14))
                     .foregroundStyle(Theme.mute)
                     .fixedSize(horizontal: false, vertical: true)
@@ -439,10 +480,10 @@ private struct TemplateDiagram: View {
                 box(wide)
             case .talk:
                 box(wide)
-                // Two heads and a bubble.
-                context.stroke(Path(ellipseIn: CGRect(x: wide.minX + 22, y: wide.midY - 2, width: 20, height: 20)), with: ink, lineWidth: 1.5)
-                context.stroke(Path(ellipseIn: CGRect(x: wide.maxX - 42, y: wide.midY - 2, width: 20, height: 20)), with: ink, lineWidth: 1.5)
-                context.stroke(Path(roundedRect: CGRect(x: wide.minX + 30, y: wide.minY + 8, width: 44, height: 16), cornerRadius: 6), with: ink, lineWidth: 1.5)
+                // Two things in a wide picture and the frame of a close shot around one of them.
+                context.stroke(Path(ellipseIn: CGRect(x: wide.minX + 24, y: wide.midY - 6, width: 18, height: 18)), with: ink, lineWidth: 1.5)
+                context.stroke(Path(ellipseIn: CGRect(x: wide.maxX - 42, y: wide.midY - 6, width: 18, height: 18)), with: ink, lineWidth: 1.5)
+                context.stroke(Path(CGRect(x: wide.maxX - 58, y: wide.midY - 19, width: 50, height: 38)), with: ink, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
             case .loop:
                 // Three pages, one behind the other.
                 for step in (0..<3).reversed() {
